@@ -146,13 +146,14 @@
   .dropzone .ext span { font-size: 12px; font-weight: 600; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
 
   /* ---- toasts ---- */
-  .toasts { position: fixed; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 200; align-items: flex-end; }
-  .toast { display: flex; align-items: center; gap: 11px; background: #0f172a; color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 500; box-shadow: 0 12px 30px rgba(16,24,40,.28); animation: tin .25s ease; max-width: min(360px, calc(100vw - 40px)); }
-  .toast .ic { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
-  .toast .msg { line-height: 1.45; min-width: 0; }
-  .toast.success .ic { background: var(--success); }
-  .toast.error .ic { background: var(--red); }
-  .toast.info .ic { background: var(--blue); }
+  .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 1000; align-items: flex-end; }
+  .toast { display: flex; align-items: center; gap: 10px; background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 10px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(16,24,40,.12); animation: tin .25s ease; max-width: min(340px, calc(100vw - 40px)); }
+  .toast .ic { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+  .toast .ic svg { width: 13px; height: 13px; display: block; }
+  .toast.success .ic { background: var(--success-soft); color: var(--success); }
+  .toast.error .ic { background: var(--red-soft); color: var(--red); }
+  .toast.info .ic { background: var(--blue-soft); color: var(--blue); }
+  .toast .msg { line-height: 1.4; min-width: 0; overflow-wrap: break-word; }
   .toast.out { animation: tout .25s ease forwards; }
   @keyframes tin { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes tout { to { transform: translateY(12px); opacity: 0; } }
@@ -406,13 +407,17 @@
 
     // ---- toasts ----
     const toastsEl = document.getElementById('toasts');
-    const ICONS = { success: '✓', error: '✕', info: 'i' };
+    const ICONS = {
+      success: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',
+      error:   '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
+      info:    '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>'
+    };
     function toast(msg, type = 'success') {
       const t = document.createElement('div');
       t.className = 'toast ' + type;
       const ic = document.createElement('span');
       ic.className = 'ic';
-      ic.textContent = ICONS[type] || ICONS.info;
+      ic.innerHTML = ICONS[type] || ICONS.info;
       const body = document.createElement('span');
       body.className = 'msg';
       body.textContent = msg;
