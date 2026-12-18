@@ -1,4 +1,4 @@
-# Teacher Clock-In/Out Pilot — Design
+# Teacher Clock-In/Out Pilot — Design (event-sourced)
 
 Date: 2026-12-18 · Status: draft (pre-review) · Target: January pilot at one Zimbabwe school
 
@@ -9,106 +9,164 @@ punch in/out at a shared kiosk tablet by entering their EC number, the system st
 time and a photo, and the head/deputy get a real-time dashboard plus a printable daily
 sheet. The pilot proves the concept at one school before any country-wide rollout.
 
+The system is **event-sourced**: every punch is an append-only event (the source of
+truth), and every screen/report is a **projection** derived from those events. This is
+what gives us the un-forgeable audit trail for free — the original event is never
+rewritten, and a "correction" is simply a new event on the stream.
+
 ```
-        PAPER (today)                            DIGITAL (pilot)
- ┌──────────────────────────┐          ┌──────────────────────────────┐
- │ write name + time by hand │          │ type EC number at kiosk      │
- │ "can write any time"      │  ──────► │ system stamps time + photo   │
- │ forge / proxy-sign        │          │ head/deputy dashboard        │
- │ hard to analyse over time │          │ printable daily register     │
- └──────────────────────────┘          └──────────────────────────────┘
+   PAPER (today)                        DIGITAL EVENT-SOURCED (pilot)
+ ┌──────────────────────────┐       ┌───────────────────────────────────────┐
+ │ write name + time by hand │       │ type EC → command → EVENT (append-only) │
+ │ "can write any time"      │ ────► │   ClockedIn / ErrandStarted / …        │
+ │ forge / proxy-sign        │       │ PROJECTIONS: dashboard + daily sheet   │
+ │ hard to analyse over time │       │ corrections = new events, never rewrite │
+ └──────────────────────────┘       └───────────────────────────────────────┘
 ```
 
 ## Goals / Non-goals / Anti-goals
 
 | | |
 |---|---|
-| **Goals** | Teachers clock in/out by EC number with un-editable timestamps · capture errands (out/in + reason) · real-time dashboard for head & deputy · printable daily sheet · work offline through Starlink/power blips · pilot in January |
-| **Non-goals (v2+)** | Student class register & attendance↔performance correlation · NFC tap cards · real biometrics · multi-school / country-wide · payroll integration |
-| **Anti-goals** | A punitive "monitoring device" that teachers see as surveillance and subvert · a system that only replaces the signature line but still lets people punch for each other · always-online hardware that dies in load-shedding |
+| **Goals** | Event-sourced punches (EC number + un-editable timestamps) · errands (out/in + reason) · real-time dashboard for head & deputy · printable daily sheet · offline-capable kiosk (buffered sync) · Excel + CSV staff import · pilot in January |
+| **Non-goals (v2+)** | Student class register & attendance↔performance correlation · NFC tap cards · real biometrics · multi-school / country-wide · payroll integration · Kafka/Axon (framework-free) |
+| **Anti-goals** | A punitive "monitoring device" teachers subvert · a system that only replaces the signature line but still lets people punch for each other · always-online hardware that dies in load-shedding · a CRUD schema that bakes in today's assumptions |
 
 ## Constraints
 
 | Constraint | Implication |
 |---|---|
-| ~⅓ of primary schools lack electricity; severe load-shedding history | Kiosk must buffer punches **offline** and sync later |
-| Only ~56% primary / ~72% secondary schools have functional internet (MoPSE 2026) | Offline-first PWA; no dependence on a live connection per punch |
-| Mobile data costly (ARPU < US$5/mo); pilot uses school Starlink | Keep payloads small; kiosk runs on school Wi-Fi |
-| EC-number-only is still forgeable (someone types your EC) | Add front-camera photo + audit trail; no PIN (shareable) |
-| Zimbabwe CDPA (2021): data controller, DPO, consent, cross-border notice | Photo consent screen; retention policy; data minimisation |
+| User decision: event-sourced, "heavily information based" | Events are the source of truth; all reads are projections |
+| User decision: UUID v7, client-generated, for idempotency | Event ID = UUID v7; time-ordered, offline-safe, dedup key |
+| Excel import is "highly likely" | Staff import accepts `.xlsx` and `.csv`, not just CSV |
+| ~⅓ of primary schools lack electricity; severe load-shedding | Kiosk buffers commands offline and syncs later |
+| Only ~56% primary / ~72% secondary schools have functional internet | Offline-first PWA; no per-punch network dependence |
+| EC-number-only is still forgeable | Front-camera photo + audit trail + state machine (no double clock-in) |
+| Zimbabwe CDPA (2021) | Photo = forgettable payload (external, deletable); consent + retention |
 | 2017 Bulawayo biometric "witch-hunting" backlash | Frame as fair management aid, not payroll surveillance |
-| Pilot deadline: January | Prefer simplest shippable shape; defer scale concerns |
+| Pilot deadline: January | Framework-free (SQLite event store), simplest shippable shape |
 
 ## Approaches considered
 
 | Decision | Options | Picked | Why |
 |---|---|---|---|
-| Punch device | Shared kiosk tablet vs each teacher's phone | **Kiosk tablet(s)** | Matches punch-card mental model; no installs/geofencing |
-| Anti-forgery | PIN vs photo vs biometric | **Front-camera photo** + audit trail + system time | PIN is shareable; biometrics costly/backlash; photo is a cheap visual audit |
-| Hosting | Cloud web app vs on-prem box | **Cloud** | Fastest to ship & iterate; on-prem is the later fallback for no-Starlink schools |
-| Frontend | Plain Vue vs Nuxt | **Nuxt 4 (SPA mode)** | PWA module (`@vite-pwa/nuxt`), file routing, `@nuxt/ui` |
-| Backend | Nuxt Nitro vs .NET 10 | **.NET 10 (Minimal API + EF Core)** | House stack; single-school, low-write pilot |
-| Database | PostgreSQL vs SQLite | **SQLite** | Single school, low concurrent-write load (house rule: pick by job) |
-| Photo storage | self-managed bucket vs Cloudflare R2 | **Cloudflare R2** | House rule: use the platform primitive |
+| Persistence model | CRUD vs **Event Sourcing** | **Event Sourcing** | Immutable audit trail for free; user decision; "if there's no event, it didn't happen" |
+| Punch device | Shared kiosk tablet vs each teacher's phone | **Kiosk tablet(s)** | Punch-card mental model; no installs/geofencing |
+| Anti-forgery | PIN vs photo vs biometric | **Front-camera photo** + state machine + audit | PIN shareable; biometrics costly/backlash; photo = cheap visual audit |
+| Hosting | Cloud web app vs on-prem box | **Cloud** | Fastest to ship; on-prem is later fallback |
+| Frontend | Plain Vue vs Nuxt | **Nuxt 4 (SPA)** | `@vite-pwa/nuxt`, file routing, `@nuxt/ui` |
+| Backend | Nuxt Nitro vs .NET 10 | **.NET 10 (Minimal API)** | House stack |
+| Event store | Framework (Axon) vs simple DB table | **SQLite `events` table** | Book's guidance: "start simple, just start"; one school, low load |
+| Photo storage | self-managed bucket vs R2 | **Cloudflare R2** | House rule; photos = forgettable payload (external data) |
 
-## Architecture
+## Architecture (event-sourced)
 
 ```
-  SCHOOL (Zimbabwe)                          CLOUD (user-hosted)
- ┌────────────────────────┐        ┌───────────────────────────────────────┐
- │  Kiosk tablet (entrance)│        │  Nuxt 4 frontend (SPA + PWA)          │
- │  ┌────────────────────┐ │        │  ┌─────────┐ ┌───────────┐ ┌───────┐ │
- │  │  punch screen     │ │        │  │ /kiosk  │ │ /dashboard│ │/sheet │ │
- │  │  EC + photo       │ │        │  └────┬────┘ └─────┬─────┘ └───┬───┘ │
- │  └─────────┬──────────┘ │        │       │            │           │     │
- │            │ IndexedDB  │        │       ▼            ▼           ▼     │
- │            │ (offline   │        │  ┌─────────────────────────────────┐ │
- │            │  queue)    │        │  │  .NET 10 Minimal API            │ │
- │  Admin tablets          │ HTTPS  │  │  POST /punches (idempotent)     │ │
- │  (head + deputy)        ├───────►│  │  POST /corrections              │ │
- │  dashboard              │  sync  │  │  GET  /dashboard  GET /sheet    │ │
- └────────────────────────┘        │  └───────────┬─────────────────────┘ │
-                                   │              │ EF Core               │
-                                   │   ┌──────────▼──────────┐  ┌───────┐ │
-                                   │   │ SQLite (punches)    │  │  R2   │ │
-                                   │   └─────────────────────┘  │photos │ │
-                                   │                            └───────┘ │
-                                   └───────────────────────────────────────┘
+   SCHOOL (Zimbabwe)                          CLOUD (user-hosted)
+ ┌─────────────────────────┐       ┌────────────────────────────────────────────────┐
+ │  Kiosk tablet (entrance) │       │  Nuxt 4 frontend (SPA + PWA)                    │
+ │  ┌─────────────────────┐ │       │   /kiosk        /dashboard      /sheet  /admin  │
+ │  │  punch screen       │ │       │     │              │              │        │     │
+ │  │  EC + photo → command│ │      │     │  QUERIES (read models)     COMMANDS       │
+ │  └─────────┬───────────┘ │       │     ▼                             ▼              │
+ │            │ IndexedDB   │       │  .NET 10 Minimal API                             │
+ │            │ (offline    │  HTTPS │  ┌───────────────┐   ┌────────────────────────┐ │
+ │            │  queue)     ├──────► │  │ COMMAND SIDE  │   │ QUERY SIDE             │ │
+ │  Admin tablets (head +  │ sync   │  │ command hdlr  │   │ query handlers          │ │
+ │  deputy) dashboard      │        │  │  → aggregate  │   │  → read-model tables    │ │
+ └─────────────────────────┘        │  │  → append EVENTS (idempotent)│              │ │
+                                    │  └───────┬───────┘   └───────────▲────────────┘ │
+                                    │          │                       │              │
+                                    │  ┌───────▼───────────────────────┴───────┐      │
+                                    │  │  SQLite: events table + projection tables │   │
+                                    │  └───────────────────────────────────────────┘   │
+                                    │  Cloudflare R2 (photos = forgettable payload)     │
+                                    └───────────────────────────────────────────────────┘
 ```
 
-## Data model
+Command → event lifecycle (ch 6): `request → Command → CommandHandler → Aggregate
+(validates against replayed stream, enforces invariants) → append Event(s) → Projector
+updates read models`. For the single-service pilot, events + projections are written in
+one SQLite transaction (book ch 4: "update everything in the same transaction… simplicity").
 
-| Entity | Key fields | Notes |
+## Event model (source of truth)
+
+**Streams** = the lifecycle of a business capability (book ch 7):
+
+| Stream | Stream ID | Events |
 |---|---|---|
-| `School` | id, name, schedule config | v1 = one row; `id` kept for future multi-school |
-| `Staff` | id, ecNumber (unique), name, position, active | EC↔person mapping; imported by admin (CSV) |
-| `Punch` | id (client UUID), staffId, type, occurredAt, receivedAt, photoKey?, offlineFlag, clockSkew? | `type` ∈ {ClockIn, ErrandOut, ErrandBack, ClockOut}; `occurredAt` = device clock at punch (used for reporting), `receivedAt` = server receipt (dedup/ordering), `clockSkew` set when device clock is off |
-| `Errand` | punchId, reasonCode, reasonText | reasonCode ∈ {school, personal, hospital, social, other} (configurable) |
-| `Correction` | id, staffId, date, type, intendedTime, reason, recordedBy, approvedAt | `type` ∈ {ClockIn, ErrandOut, ErrandBack, ClockOut} — which punch it supplies; recorded **alongside** originals, never overwrites |
-| `AuditLog` | id, actor, action, entity, timestamp | immutable trail for review |
+| Staff | `staff-{staffId}` | StaffRegistered, StaffDeactivated |
+| Daily attendance | `attendance-{staffId}-{yyyy-mm-dd}` | ClockedIn, ErrandStarted, ErrandEnded, ClockedOut, PunchCorrected |
+| School | `school-{schoolId}` | SchoolConfigured, NonWorkingDayMarked |
 
-**Punch state machine:**
+Per-day streams keep each stream small (2–6 events) — the daily sheet *is* one stream,
+and "who's in today" is a trivial replay/projection.
 
-```
-  ┌──────┐ clock in   ┌────┐ errand out   ┌────────┐
-  │ OUT  │ ────────►  │ IN │ ───────────► │ ERRAND │
-  └──────┘            └────┘              └────────┘
-      ▲                  ▲  ▲                  │ │
-      └── clock out ─────┘  └── errand back ───┘ │
-           (from IN)              (to IN)         └── clock out (from ERRAND)
-```
+**Events** (immutable, past tense):
+
+| Event | Payload (key fields) | Metadata (always present) |
+|---|---|---|
+| StaffRegistered | ecNumber, name, position | eventId (UUID v7), correlationId, causationId, actor, deviceId |
+| StaffDeactivated | — | … |
+| ClockedIn | occurredAt, photoKey?, deviceId | … |
+| ErrandStarted | reasonCode, occurredAt | … |
+| ErrandEnded | occurredAt | … |
+| ClockedOut | occurredAt | … |
+| PunchCorrected | targetEventId, kind, intendedTime, reason, correctedBy | … |
+| SchoolConfigured | clockInWindow, lateThreshold, clockOutTime, workDays | … |
+| NonWorkingDayMarked | date, kind | … |
+
+`reasonCode` ∈ {school, personal, hospital, social, other} (configurable). `photoKey`
+is an R2 object key — the photo blob is **external data**, referenced, never embedded
+(forgettable payload, ch 41).
+
+**Commands → aggregate → events:**
+
+| Command | Aggregate | Enforced invariant | Resulting event(s) |
+|---|---|---|---|
+| ClockIn(ec, deviceId, photo) | DailyAttendance | not already IN/ERRAND today | ClockedIn |
+| StartErrand(reason) | DailyAttendance | is IN | ErrandStarted |
+| EndErrand() | DailyAttendance | is ERRAND | ErrandEnded |
+| ClockOut() | DailyAttendance | is IN or ERRAND | ClockedOut |
+| CorrectPunch(kind, time, reason) | DailyAttendance | admin actor | PunchCorrected |
+| RegisterStaff(…) / ImportStaff(file) | Staff | unique EC number | StaffRegistered × N |
+| ConfigureSchool(…) / MarkNonWorkingDay | School | — | SchoolConfigured / NonWorkingDayMarked |
+
+The DailyAttendance aggregate **replays its (small) stream** to enforce the state machine,
+then appends; concurrency is optimistic locking on the stream version (ch 4).
+
+## Idempotency — UUID v7, client-generated
+
+- Every command carries a client-generated **UUID v7** `commandId` (and the resulting event
+  gets its own UUID v7 `eventId`). UUID v7 is time-ordered → offline-safe, IndexedDB-queue
+  friendly, and good for SQLite index locality.
+- The event store enforces **uniqueness on `id`** and **(stream_id, version)**. A retried
+  sync (kiosk re-sends a queued command after a network blip) is deduped by `commandId`
+  stored in the event metadata — the same command never produces a second event.
+- `version` is the per-stream sequence; a write fails with a concurrency conflict if the
+  stream advanced since the aggregate replayed it (optimistic locking, ch 4).
+
+## Read models (projections)
+
+| Read model | Built from | Serves |
+|---|---|---|
+| TodayAttendance | today's ClockedIn / ErrandStarted / ErrandEnded / ClockedOut | dashboard "who's in / late / errand / not in" |
+| StaffStats | all punches (aggregated) | average in-time, lateness count, first/last |
+| DailySheet | today's daily-attendance streams | printable register (hardcopy) |
+| StaffList | StaffRegistered / StaffDeactivated | EC → name/position lookup; import preview |
 
 ## Key flows
 
 ```
- Clock-in:  walk up → type EC → app shows NAME ("is this you?") → confirm → camera photo
-            → punch {id, ClockIn, serverTime, photo} → buffered/synced
- Errand:    IN → tap "errand out" → pick reason → {ErrandOut, reason} → ... → "errand back" → IN
- Clock-out: IN (or ERRAND) → tap "clock out" → {ClockOut}
- Correction: head opens a missed-punch request → approves with reason → Correction row links
-            to the day; original record is never deleted
- Offline:   no network → punch + photo (blob) written to IndexedDB → retry queue POSTs with
-            the same punch id (server dedupes) when back online
+ Clock-in:   type EC → kiosk resolves name ("is this you?") → confirm → camera photo
+             → ClockIn command (UUID v7) → aggregate → ClockedIn event (idempotent)
+             → TodayAttendance + DailySheet projections updated
+ Errand:     IN → "errand out" → reason → ErrandStarted → … → "errand back" → ErrandEnded → IN
+ Clock-out:  IN (or ERRAND) → "clock out" → ClockedOut
+ Correction: head selects a missed punch → CorrectPunch (kind, time, reason)
+             → PunchCorrected event appended; projections recompute flags; sheet marks "corrected"
+ Offline:    no network → command + photo written to IndexedDB queue → retry POSTs same UUID v7
+             → server dedupes → synced
 ```
 
 ## Schedule rules (configurable per school)
@@ -121,60 +179,51 @@ sheet. The pilot proves the concept at one school before any country-wide rollou
 | `clockOutTime` | 16:30 | before this = flagged early-out |
 | `workDays` | Mon–Fri | clocking cycle |
 
-Defaults are the cousin's stated times; stored on `School` so each school can differ.
-
 ## Screens
 
-```
- KIOSK (tablet, big touch target)            DASHBOARD (admin tablet)
- ┌───────────────────────────┐              ┌──────────────────────────────┐
- │  Enter EC number: [______]│              │ TODAY          [print sheet] │
- │  ┌───────────────────────┐│              │ IN   12   LATE 3   ERRAND 1  │
- │  │  "P. Moyo — Teacher"  ││              │ NOT IN  2                     │
- │  │  [ Clock in ]         ││              │ ──────────────────────────── │
- │  │  camera 📷 (auto)     ││              │ Name      In    Out   Status │
- │  └───────────────────────┘│              │ P. Moyo  07:12  —     IN     │
- │  status: ✓ recorded 07:12 │              │ T. Ncube 07:41  —     LATE   │
- └───────────────────────────┘              │ A. Dube   —     —     ERRAND │
-                                            │ first in: 07:01 · last out —  │
-                                            │ avg in (term): 07:18          │
-                                            └──────────────────────────────┘
-```
+See the UI mockup (`docs/mockups/`). Screens: **Kiosk punch** (EC + photo, big touch
+target), **Admin dashboard** (today's board, stats, flags, print), **Daily sheet**
+(printable register), **Staff import** (Excel/CSV).
 
 ## Failure modes
 
 | Failure | Handling |
 |---|---|
-| Starlink/power drops | Kiosk queues punches + photos in IndexedDB; syncs when back; punch id dedupes |
-| Camera unavailable/denied | Punch still recorded, flagged `photo: none`; degrades gracefully |
-| EC typo | Name is shown and must be confirmed before the punch is saved |
-| Buddy punching (shared EC) | Photo is the audit trail; a teacher already "IN" can't clock in again |
-| Duplicate / double submit | Idempotent POST keyed on client punch UUID |
-| Clock tampering | `serverTime` is authoritative; `clientTime` kept only for forensics |
-| Forgotten clock-in | Head approves a `Correction`; original state preserved, not overwritten |
+| Starlink/power drops | Kiosk queues commands + photos in IndexedDB; retries same UUID v7; server dedupes |
+| Camera unavailable/denied | Punch still recorded, `photoKey` null (flagged "no photo") |
+| EC typo | Name resolved and shown before confirm; punch saved only on confirm |
+| Buddy punching (shared EC) | Photo audit + state machine (can't clock in twice) |
+| Duplicate / retry / double-tap | Idempotent append keyed on UUID v7 (`id` + `commandId`) |
+| Concurrent double clock-in | Optimistic lock on stream version rejects the loser |
+| Clock tampering | `occurredAt` = device clock at punch (reporting); `receivedAt` = server receipt; large skew flagged |
+| Forgotten clock-out | Day auto-closes as "unclosed" exception; head corrects via CorrectPunch |
+| Read-model drift | Rebuild any projection by replaying events (single source of truth) |
 
-## Pilot resolutions (settled at review — treat as builder calls)
+## Pilot resolutions (settled at review — builder calls)
 
 | # | Question | Resolution |
 |---|---|---|
-| 1 | Timestamp on an offline punch | Punch carries `occurredAt` (device clock at punch, used for reporting) + `receivedAt` (server receipt). Device clock is checked against the server on each connect; a large skew sets `clockSkew` and surfaces the punch for review. |
-| 2 | Daily reset & forgotten clock-out/errand | Attendance state is **derived per day**, not persisted. A forgotten clock-out or errand-back is auto-closed at day end and surfaced as an "unclosed" exception for the head; a new day's first clock-in is always allowed. |
-| 3 | Correction shape & who approves | v1: the head/deputy create and approve in **one step** (teachers have no accounts). A correction supplies a missing punch of a given `type`; flags (late/early-out) are recomputed from the corrected time and the sheet marks the entry "corrected". |
-| 4 | Photo consent, access, retention | Consent is shown once at first punch (refusal → punch still recorded, `photo: none` flag). Head/deputy view photos in the dashboard audit. Retention = one term (~3 months), then auto-purged. Hosting region is noted for CDPA cross-border compliance. |
-| 5 | One kiosk or several | Pilot = **one kiosk**; local state enforces "already IN". Multi-kiosk reconciliation (server-side conflict model) is deferred to v2. |
-| 6 | Dashboard during an outage | Cloud-only: dashboard shows **last-synced** data with a "last synced" indicator. The kiosk itself shows today's on-device tally, so there is always a local readout. A LAN mirror is a v2 option. |
-| 7 | Out-of-window punches, terms, holidays | Out-of-window punches are **accepted and flagged** (early / late / early-out), never rejected. "Average times" are scoped to the last 30 working days. Admin can mark a date non-working (holiday/half-day); no full term calendar in v1. |
+| 1 | Offline timestamp | `occurredAt` (device clock) + `receivedAt` (server receipt); large skew flagged |
+| 2 | Daily reset / forgotten punch | State derived per day; auto-closed at day end, surfaced for head; new day always allows clock-in |
+| 3 | Correction shape | Head/deputy create+approve in one step; CorrectPunch carries kind; flags recomputed; sheet marks "corrected" |
+| 4 | Photo consent/access/retention | Consent once at first punch; refusal → no-photo flag; head/deputy view in dashboard; ~1 term retention then purge |
+| 5 | One kiosk | Pilot = one kiosk; multi-kiosk reconciliation deferred to v2 |
+| 6 | Dashboard during outage | Last-synced data + "last synced" indicator; kiosk shows on-device tally |
+| 7 | Out-of-window punches | Accepted and flagged (early/late/early-out), never rejected; averages over last 30 working days |
 
 ## Decisions locked (from conversation)
 
-- Kiosk tablet(s) + two admin tablets; cloud-hosted.
-- EC number + front-camera photo (no PIN, no biometrics) + system-stamped time + audit trail.
-- Nuxt 4 (SPA) + `@vite-pwa/nuxt` + `@nuxt/ui`; .NET 10 Minimal API + EF Core; SQLite; R2 for photos.
-- Student register, cards, biometrics, multi-school: all deferred to v2.
+- Event-sourced: events as source of truth, projections for all reads.
+- Idempotency via **UUID v7**, client-generated.
+- Staff import supports **Excel (.xlsx) + CSV**.
+- Kiosk tablet(s) + two admin tablets; cloud-hosted; EC + front-camera photo + system time + audit trail.
+- Nuxt 4 (SPA) + `@vite-pwa/nuxt` + `@nuxt/ui`; .NET 10 Minimal API; SQLite event store; R2 for photos.
+- Student register, cards, biometrics, multi-school, Kafka/Axon: deferred to v2.
 
 ## Left to the builder
 
-- Exact .NET API surface and DTOs; EF Core migrations; auth mechanism for the two admin
-  accounts (JWT vs cookie); how staff CSV import parses/validates; R2 upload path
-  (presigned URL vs pass-through); the IndexedDB queue/sync implementation details;
-  specific `@nuxt/ui` components and print stylesheet.
+- Exact event serialization (JSON schema) and .NET command/event DTOs; the SQLite schema
+  (`events` + projection tables) and EF Core usage for appends; how the aggregate replays a
+  stream and applies optimistic locking; UUID v7 generation in .NET and in the browser;
+  the IndexedDB queue/sync retry loop; Excel parsing (.xlsx) on import; R2 upload path
+  (presigned vs pass-through); specific `@nuxt/ui` components and print stylesheet.

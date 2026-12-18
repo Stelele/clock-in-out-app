@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clock-In Pilot — UI Mockup</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --ink: #1a202c;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --primary: #1f6feb;
+    --primary-dark: #1a5fd0;
+    --green: #12805c;
+    --green-bg: #e7f5ef;
+    --amber: #b45309;
+    --amber-bg: #fdf3e3;
+    --red: #b91c1c;
+    --red-bg: #fdeaea;
+    --gray-bg: #eef0f3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased;
+  }
+  .topbar { background: #0f172a; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 18px; }
+  .brand { font-weight: 700; font-size: 15px; letter-spacing: .2px; }
+  .brand small { display:block; font-weight: 400; color:#94a3b8; font-size: 11px; }
+  nav { display: flex; gap: 4px; margin-left: auto; }
+  nav button {
+    background: transparent; color: #cbd5e1; border: 0; padding: 8px 14px; border-radius: 8px;
+    font-size: 13px; cursor: pointer; font-weight: 500;
+  }
+  nav button.active { background: #1e293b; color: #fff; }
+  .wrap { max-width: 1080px; margin: 26px auto; padding: 0 20px; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin-bottom: 14px; font-weight: 600; }
+  .grid { display: grid; gap: 18px; }
+  .cols-4 { grid-template-columns: repeat(4, 1fr); }
+  .cols-2 { grid-template-columns: 1fr 1fr; }
+  .kpi { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .kpi .n { font-size: 28px; font-weight: 700; }
+  .kpi .l { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .kpi.green .n { color: var(--green); } .kpi.amber .n { color: var(--amber); }
+  .kpi.red .n { color: var(--red); } .kpi.gray .n { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+  tr:last-child td { border-bottom: 0; }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .pill.in { background: var(--green-bg); color: var(--green); }
+  .pill.late { background: var(--amber-bg); color: var(--amber); }
+  .pill.errand { background: #e8eefc; color: #1f5fbf; }
+  .pill.out { background: var(--gray-bg); color: var(--muted); }
+  .pill.absent { background: var(--red-bg); color: var(--red); }
+  .btn { display: inline-block; background: var(--primary); color: #fff; border: 0; padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.big { padding: 18px 22px; font-size: 18px; border-radius: 14px; width: 100%; }
+  .btn.danger { background: var(--red); }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .spread { display: flex; justify-content: space-between; align-items: center; }
+  .badge-sync { font-size: 11px; color: var(--muted); background: var(--gray-bg); padding: 3px 8px; border-radius: 999px; }
+  .badge-sync.live { color: var(--green); background: var(--green-bg); }
+  input[type=text] { width: 100%; padding: 18px 18px; font-size: 24px; letter-spacing: 2px; border: 2px solid var(--line); border-radius: 12px; text-align: center; }
+  input[type=text]:focus { outline: none; border-color: var(--primary); }
+  .camera { background: #0b1220; border-radius: 12px; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 13px; position: relative; overflow: hidden; }
+  .camera .corner { position: absolute; width: 26px; height: 26px; border: 3px solid #22c55e; }
+  .camera .c1 { top: 12px; left: 12px; border-right:0; border-bottom:0; border-radius: 8px 0 0 0; }
+  .camera .c2 { top: 12px; right: 12px; border-left:0; border-bottom:0; border-radius: 0 8px 0 0; }
+  .camera .c3 { bottom: 12px; left: 12px; border-right:0; border-top:0; border-radius: 0 0 0 8px; }
+  .camera .c4 { bottom: 12px; right: 12px; border-left:0; border-top:0; border-radius: 0 0 8px 0; }
+  .camera .label { background: rgba(15,23,42,.7); padding: 4px 10px; border-radius: 999px; }
+  .person { display: flex; align-items: center; gap: 12px; }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: #dbeafe; color: #1e40af; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; }
+  .kicker { font-size: 12px; color: var(--muted); }
+  .toast { background: var(--green-bg); color: var(--green); border: 1px solid #b8e6d3; padding: 12px 16px; border-radius: 10px; font-weight: 600; display: none; }
+  .tally { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
+  .tally div { text-align: center; }
+  .tally .n { font-size: 20px; font-weight: 700; }
+  .tally .l { font-size: 11px; color: var(--muted); }
+  .dropzone { border: 2px dashed var(--line); border-radius: 12px; padding: 34px; text-align: center; color: var(--muted); }
+  .dropzone b { color: var(--primary); }
+  @media print { body * { visibility: hidden; } #sheet, #sheet * { visibility: visible; } #sheet { position: absolute; left:0; top:0; width:100%; } }
+  @media (max-width: 720px) { .cols-4, .cols-2 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">⏱ Clock-In Pilot
+      <small>Mbare High School · Zimbabwe</small>
+    </div>
+    <nav>
+      <button data-t="kiosk" class="active">Kiosk</button>
+      <button data-t="dash">Dashboard</button>
+      <button data-t="sheet">Daily Sheet</button>
+      <button data-t="import">Staff Import</button>
+    </nav>
+  </div>
+
+  <div class="wrap">
+
+    <!-- ============ KIOSK ============ -->
+    <section class="screen active" id="kiosk">
+      <h1>Staff clock-in</h1>
+      <div class="sub">Enter your EC number to punch. Time is recorded automatically — nothing to type.</div>
+
+      <div class="grid cols-2">
+        <div class="card">
+          <h2>1 · Identify</h2>
+          <input type="text" id="ec" placeholder="EC number" autocomplete="off" inputmode="numeric">
+          <div id="person" class="person" style="margin-top:16px; display:none;">
+            <div class="avatar" id="av">PM</div>
+            <div>
+              <div style="font-weight:600;" id="pname">P. Moyo</div>
+              <div class="kicker" id="ppos">Teacher · EC 00312</div>
+            </div>
+          </div>
+          <div class="toast" id="toast" style="margin-top:16px;">✓ Clocked in at 07:12 — recorded</div>
+        </div>
+
+        <div class="card">
+          <h2>2 · Photo (auto)</h2>
+          <div class="camera">
+            <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+            <span class="label">camera preview — photo taken on punch</span>
+          </div>
+          <div class="kicker" style="margin-top:8px;">Stored with the punch as a visual audit (not facial recognition).</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3 · Action</h2>
+        <div class="grid cols-2">
+          <button class="btn big" id="clockIn">Clock in</button>
+          <button class="btn big ghost" id="errandOut">Errand out</button>
+          <button class="btn big ghost" id="errandBack">Errand back</button>
+          <button class="btn big danger" id="clockOut">Clock out</button>
+        </div>
+      </div>
+
+      <div class="card" style="text-align:center;">
+        <div class="kicker">On-device tally (works offline)</div>
+        <div class="tally">
+          <div><div class="n" style="color:var(--green)">12</div><div class="l">in</div></div>
+          <div><div class="n" style="color:var(--amber)">3</div><div class="l">late</div></div>
+          <div><div class="n" style="color:#1f5fbf">1</div><div class="l">errand</div></div>
+          <div><div class="n" style="color:var(--muted)">2</div><div class="l">not in</div></div>
+        </div>
+        <div class="kicker" style="margin-top:10px;">Queued punches sync to the server when Starlink returns.</div>
+      </div>
+    </section>
+
+    <!-- ============ DASHBOARD ============ -->
+    <section class="screen" id="dash">
+      <div class="spread">
+        <div>
+          <h1>Today's attendance</h1>
+          <div class="sub">Thursday, 18 December 2026 · first in 07:01 · last out —</div>
+        </div>
+        <div class="row">
+          <span class="badge-sync live">● synced just now</span>
+          <button class="btn ghost" onclick="window.print()">Print daily sheet</button>
+        </div>
+      </div>
+
+      <div class="grid cols-4">
+        <div class="kpi green"><div class="n">12</div><div class="l">Present</div></div>
+        <div class="kpi amber"><div class="n">3</div><div class="l">Late</div></div>
+        <div class="kpi"><div class="n" style="color:#1f5fbf">1</div><div class="l">On errand</div></div>
+        <div class="kpi gray"><div class="n">2</div><div class="l">Not in</div></div>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <h2>Staff — live board</h2>
+        <table>
+          <thead><tr><th>Name</th><th>EC</th><th>Position</th><th>In</th><th>Out</th><th>Errand</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><b>P. Moyo</b></td><td>00312</td><td>Teacher</td><td>07:12</td><td>—</td><td>—</td><td><span class="pill in">IN</span></td></tr>
+            <tr><td>T. Ncube</td><td>00418</td><td>Teacher</td><td>07:41</td><td>—</td><td>—</td><td><span class="pill late">LATE · +11m</span></td></tr>
+            <tr><td>S. Chirwa</td><td>00209</td><td>Teacher</td><td>07:05</td><td>—</td><td>10:30 → 11:05</td><td><span class="pill errand">ERRAND</span></td></tr>
+            <tr><td>R. Dube</td><td>00551</td><td>HOD — Maths</td><td>—</td><td>—</td><td>—</td><td><span class="pill out">NOT IN</span></td></tr>
+            <tr><td>L. Banda</td><td>00197</td><td>Teacher</td><td>—</td><td>—</td><td>—</td><td><span class="pill absent">ABSENT</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid cols-2">
+        <div class="card">
+          <h2>Flags &amp; trends (30 days)</h2>
+          <table>
+            <thead><tr><th>Teacher</th><th>Avg in</th><th>Late days</th><th>Flag</th></tr></thead>
+            <tbody>
+              <tr><td>T. Ncube</td><td>07:46</td><td>9</td><td><span class="pill late">watch</span></td></tr>
+              <tr><td>R. Dube</td><td>07:58</td><td>14</td><td><span class="pill absent">flag</span></td></tr>
+              <tr><td>P. Moyo</td><td>07:18</td><td>0</td><td><span class="pill in">good</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h2>Corrections</h2>
+          <div class="kicker" style="margin-bottom:10px;">Missed punches awaiting head approval.</div>
+          <table>
+            <thead><tr><th>Teacher</th><th>Requested</th><th>Reason</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>L. Banda</td><td>Clock-in 07:50</td><td>Forgot to punch</td><td><button class="btn" style="padding:6px 12px;">Approve</button></td></tr>
+              <tr><td>R. Dube</td><td>Clock-out 16:10</td><td>Left for hospital</td><td><button class="btn" style="padding:6px 12px;">Approve</button></td></tr>
+            </tbody>
+          </table>
+          <div class="kicker" style="margin-top:8px;">Corrections are recorded <i>alongside</i> the original — never overwritten.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DAILY SHEET ============ -->
+    <section class="screen" id="sheet">
+      <div id="sheet" class="card">
+        <div class="spread" style="margin-bottom:14px;">
+          <div>
+            <h1 style="margin:0;">Daily attendance register</h1>
+            <div class="sub" style="margin:0;">Mbare High School · Thursday, 18 December 2026</div>
+          </div>
+          <div class="kicker">Generated by Clock-In Pilot</div>
+        </div>
+        <table>
+          <thead><tr><th>#</th><th>Name</th><th>EC</th><th>Position</th><th>Clock in</th><th>Errand (out → in)</th><th>Clock out</th><th>Status</th><th>Remarks</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>P. Moyo</td><td>00312</td><td>Teacher</td><td>07:12</td><td>—</td><td>—</td><td>Present</td><td></td></tr>
+            <tr><td>2</td><td>T. Ncube</td><td>00418</td><td>Teacher</td><td>07:41</td><td>—</td><td>—</td><td>Late</td><td></td></tr>
+            <tr><td>3</td><td>S. Chirwa</td><td>00209</td><td>Teacher</td><td>07:05</td><td>10:30 → 11:05 · school</td><td>—</td><td>Present</td><td>School business</td></tr>
+            <tr><td>4</td><td>R. Dube</td><td>00551</td><td>HOD — Maths</td><td>—</td><td>—</td><td>—</td><td>Absent</td><td>Pending correction</td></tr>
+            <tr><td>5</td><td>L. Banda</td><td>00197</td><td>Teacher</td><td>—</td><td>—</td><td>—</td><td>Absent</td><td>Pending correction</td></tr>
+          </tbody>
+        </table>
+        <div class="spread" style="margin-top:18px;">
+          <div class="kicker">Present 12 · Late 3 · Errand 1 · Absent 2</div>
+          <div class="kicker">Head: ____________ &nbsp;&nbsp; Deputy: ____________</div>
+        </div>
+      </div>
+      <div class="card" style="text-align:center;">
+        <button class="btn" onclick="window.print()">Print / save PDF</button>
+      </div>
+    </section>
+
+    <!-- ============ STAFF IMPORT ============ -->
+    <section class="screen" id="import">
+      <h1>Import staff</h1>
+      <div class="sub">Upload the EC register as Excel (.xlsx) or CSV. EC number → name + position.</div>
+
+      <div class="card">
+        <div class="dropzone">
+          Drag &amp; drop <b>.xlsx</b> or <b>.csv</b> here, or <b>browse</b>.<br>
+          <span class="kicker">Expected columns: EC number · Name · Position</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Preview — 3 of 5 rows</h2>
+        <table>
+          <thead><tr><th>EC</th><th>Name</th><th>Position</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>00312</td><td>P. Moyo</td><td>Teacher</td><td><span class="pill in">ready</span></td></tr>
+            <tr><td>00418</td><td>T. Ncube</td><td>Teacher</td><td><span class="pill in">ready</span></td></tr>
+            <tr><td>00551</td><td>R. Dube</td><td>HOD — Maths</td><td><span class="pill late">duplicate EC — review</span></td></tr>
+          </tbody>
+        </table>
+        <div class="row" style="margin-top:16px;">
+          <button class="btn">Import 4 staff</button>
+          <span class="kicker">Importing emits a <i>StaffRegistered</i> event per person (source of truth).</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const tabs = document.querySelectorAll('nav button');
+    const screens = document.querySelectorAll('.screen');
+    tabs.forEach(b => b.addEventListener('click', () => {
+      tabs.forEach(x => x.classList.remove('active'));
+      screens.forEach(s => s.classList.remove('active'));
+      b.classList.add('active');
+      document.getElementById(b.dataset.t).classList.add('active');
+    }));
+
+    // Kiosk demo interaction
+    const people = {
+      '00312': ['PM', 'P. Moyo', 'Teacher · EC 00312'],
+      '00418': ['TN', 'T. Ncube', 'Teacher · EC 00418'],
+      '00209': ['SC', 'S. Chirwa', 'Teacher · EC 00209']
+    };
+    const ec = document.getElementById('ec');
+    const person = document.getElementById('person');
+    const toast = document.getElementById('toast');
+    ec.addEventListener('input', () => {
+      const p = people[ec.value.trim()];
+      person.style.display = p ? 'flex' : 'none';
+      toast.style.display = 'none';
+      if (p) { document.getElementById('av').textContent = p[0]; document.getElementById('pname').textContent = p[1]; document.getElementById('ppos').textContent = p[2]; }
+    });
+    function punch(label, t) {
+      if (!people[ec.value.trim()]) { alert('Enter a valid EC number first (try 00312).'); return; }
+      toast.textContent = '✓ ' + label + ' at ' + t + ' — recorded';
+      toast.style.display = 'block';
+    }
+    document.getElementById('clockIn').addEventListener('click', () => punch('Clocked in', '07:12'));
+    document.getElementById('errandOut').addEventListener('click', () => punch('Errand out', '10:30'));
+    document.getElementById('errandBack').addEventListener('click', () => punch('Errand back', '11:05'));
+    document.getElementById('clockOut').addEventListener('click', () => punch('Clocked out', '16:30'));
+  </script>
+</body>
+</html>
