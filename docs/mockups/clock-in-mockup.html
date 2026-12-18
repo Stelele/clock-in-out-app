@@ -66,6 +66,7 @@
   .key.ghost { background: transparent; border-color: transparent; color: var(--muted); font-size: 15px; }
 
   .right { padding: 26px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #idlePanel, #actionPanel { display: flex; flex-direction: column; align-items: center; width: 100%; }
   .idle-icon { width: 62px; height: 62px; border-radius: 18px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
   .idle-h { font-size: 17px; font-weight: 700; }
   .idle-p { font-size: 13px; color: var(--muted); margin-top: 6px; }
@@ -464,15 +465,35 @@
     const errandSheet = document.getElementById('errandSheet');
     const primary = document.getElementById('primary');
     const secondary = document.getElementById('secondary');
+    const leftPanel = document.querySelector('.left');
+    const rightPanel = document.getElementById('right');
+    const mq = window.matchMedia('(max-width: 700px), (orientation: portrait)');
+    const isNarrow = () => mq.matches;
+
+    function renderPanels() {
+      const identified = !!current;
+      if (isNarrow()) {
+        // full-screen changeover (portrait / mobile)
+        leftPanel.style.display = identified ? 'none' : 'flex';
+        rightPanel.style.display = identified ? 'flex' : 'none';
+        idlePanel.style.display = 'none';
+        actionPanel.style.display = identified ? 'flex' : 'none';
+      } else {
+        // two-panel (landscape / tablet)
+        leftPanel.style.display = 'flex';
+        rightPanel.style.display = 'flex';
+        idlePanel.style.display = identified ? 'none' : 'flex';
+        actionPanel.style.display = identified ? 'flex' : 'none';
+      }
+    }
 
     function reset() {
       ec = ''; current = null;
-      idlePanel.style.display = 'block';
-      actionPanel.style.display = 'none';
       success.style.display = 'none';
       errandSheet.style.display = 'none';
       document.getElementById('err').textContent = '';
       drawEC();
+      renderPanels();
     }
     function drawEC() {
       const el = document.getElementById('ecd');
@@ -481,10 +502,9 @@
     function identify() {
       current = STAFF[ec] || null;
       const err = document.getElementById('err');
-      if (!current) { err.textContent = 'EC not found — check with the office.'; return; }
+      if (!current) { err.textContent = 'EC not found — check with the office.'; renderPanels(); return; }
       err.textContent = '';
-      idlePanel.style.display = 'none';
-      actionPanel.style.display = 'block';
+      renderPanels();
       document.getElementById('av').textContent = initials(current.name);
       document.getElementById('who').textContent = current.name;
       document.getElementById('pos').textContent = current.pos + ' · EC ' + ec;
@@ -552,6 +572,7 @@
       });
     });
     document.getElementById('cancel').addEventListener('click', reset);
+    window.addEventListener('resize', renderPanels);
 
     reset();
   </script>
