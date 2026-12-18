@@ -9,46 +9,24 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f4f6f8;
-    --surface: #ffffff;
-    --ink: #0f172a;
-    --muted: #64748b;
-    --faint: #94a3b8;
-    --line: #e6e9ef;
-    --brand: #0f766e;
-    --brand-ink: #ffffff;
-    --brand-soft: #e7f2f1;
-    --success: #059669;
-    --success-soft: #e6f6ef;
-    --amber: #b45309;
-    --amber-soft: #fdf1e4;
-    --red: #dc2626;
-    --red-soft: #fdecec;
-    --blue: #2563eb;
-    --blue-soft: #eaf0fd;
+    --bg: #f4f6f8; --surface: #ffffff; --ink: #0f172a; --muted: #64748b; --faint: #94a3b8; --line: #e6e9ef;
+    --brand: #0f766e; --brand-ink: #ffffff; --brand-soft: #e7f2f1;
+    --success: #059669; --success-soft: #e6f6ef;
+    --amber: #b45309; --amber-soft: #fdf1e4;
+    --red: #dc2626; --red-soft: #fdecec;
+    --blue: #2563eb; --blue-soft: #eaf0fd;
     --shadow-sm: 0 1px 2px rgba(16,24,40,.05);
-    --shadow-md: 0 10px 30px rgba(16,24,40,.10);
     --shadow-lg: 0 24px 60px rgba(16,24,40,.16);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; font-size: 15px;
-  }
+  body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; font-size: 15px; }
   .tnum { font-variant-numeric: tabular-nums; }
 
-  /* ---- meta toolbar (mockup navigation, not part of the app) ---- */
-  .meta {
-    position: sticky; top: 0; z-index: 50; background: #0f172a; color: #e2e8f0;
-    display: flex; align-items: center; gap: 18px; padding: 12px 26px;
-  }
+  .meta { position: sticky; top: 0; z-index: 50; background: #0f172a; color: #e2e8f0; display: flex; align-items: center; gap: 18px; padding: 12px 26px; }
   .meta .mark { font-weight: 700; font-size: 13px; letter-spacing: .2px; color: #fff; }
-  .meta .tag { font-size: 11px; color: #64748b; background: #1e293b; padding: 3px 9px; border-radius: 999px; }
+  .meta .tag { font-size: 11px; color: #94a3b8; background: #1e293b; padding: 3px 9px; border-radius: 999px; }
   .meta nav { display: flex; gap: 4px; margin-left: auto; }
-  .meta nav button {
-    background: transparent; color: #94a3b8; border: 0; padding: 8px 14px; border-radius: 9px;
-    font-size: 13px; cursor: pointer; font-weight: 500; font-family: inherit;
-  }
+  .meta nav button { background: transparent; color: #94a3b8; border: 0; padding: 8px 14px; border-radius: 9px; font-size: 13px; cursor: pointer; font-weight: 500; font-family: inherit; }
   .meta nav button.active { background: #1e293b; color: #fff; }
 
   .stage { max-width: 1160px; margin: 30px auto; padding: 0 24px; }
@@ -57,74 +35,61 @@
   h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
   .lead { color: var(--muted); font-size: 14px; margin-top: 4px; }
 
-  /* ---- kiosk device frame ---- */
+  /* kiosk */
   .kiosk-wrap { display: flex; justify-content: center; align-items: flex-start; }
-  .device {
-    width: 400px; max-width: 100%; background: #0b0f16; border-radius: 34px; padding: 12px;
-    box-shadow: var(--shadow-lg);
-  }
-  .device .screen-inner {
-    background: var(--surface); border-radius: 24px; overflow: hidden; min-height: 680px;
-    display: flex; flex-direction: column; position: relative;
-  }
-  .khead { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px 8px; }
+  .device { width: 400px; max-width: 100%; background: #0b0f16; border-radius: 34px; padding: 12px; box-shadow: var(--shadow-lg); }
+  .device .screen-inner { background: var(--surface); border-radius: 24px; overflow: hidden; min-height: 660px; display: flex; flex-direction: column; position: relative; }
+  .khead { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 6px; }
   .khead .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; }
   .khead .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
+  .khead .school { font-size: 12px; color: var(--muted); margin-left: 18px; }
   .status { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; }
   .status.on { color: var(--success); background: var(--success-soft); }
-  .status.off { color: var(--amber); background: var(--amber-soft); }
   .status .pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-  .kbody { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 28px 30px; text-align: center; }
-  .clock { font-size: 84px; font-weight: 800; letter-spacing: -.04em; line-height: .95; }
-  .date { font-size: 15px; color: var(--muted); margin-top: 10px; font-weight: 500; }
-  .school { font-size: 13px; color: var(--faint); margin-top: 4px; }
-  .school .ph { border-bottom: 1px dashed var(--line); padding-bottom: 1px; }
+  .kbody { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 28px 30px; text-align: center; }
+  .clock { font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .date { font-size: 13px; color: var(--muted); margin-top: 6px; font-weight: 500; }
 
-  .primary {
-    margin-top: 34px; width: 100%; border: 0; cursor: pointer; font-family: inherit;
-    background: var(--brand); color: var(--brand-ink); font-size: 22px; font-weight: 700;
-    padding: 22px; border-radius: 20px; box-shadow: 0 10px 24px rgba(15,118,110,.32);
-    transition: transform .08s ease, box-shadow .08s ease;
-  }
-  .primary:active { transform: scale(.98); box-shadow: 0 6px 14px rgba(15,118,110,.28); }
-  .primary.amber { background: #ea8c12; box-shadow: 0 10px 24px rgba(234,140,18,.30); }
-  .primary.red { background: var(--red); box-shadow: 0 10px 24px rgba(220,38,38,.30); }
+  .prompt { font-size: 19px; font-weight: 700; margin-top: 30px; }
+  .prompt-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
 
-  .secondary { margin-top: 14px; background: none; border: 0; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--muted); }
-  .secondary:hover { color: var(--ink); }
-  .hint { margin-top: 26px; font-size: 12px; color: var(--faint); }
+  .ec-display { font-size: 30px; letter-spacing: 7px; font-weight: 700; margin: 22px 0 6px; min-height: 40px; }
+  .ec-display .off { color: var(--faint); }
+  .err { font-size: 13px; color: var(--red); margin-top: 6px; min-height: 18px; }
 
-  /* keypad */
-  .keypad { width: 100%; margin-top: 22px; }
-  .ec-display { font-size: 28px; letter-spacing: 6px; font-weight: 700; margin-bottom: 20px; min-height: 38px; }
-  .ec-display .off { color: var(--faint); letter-spacing: 6px; }
+  .keypad { width: 100%; max-width: 300px; margin-top: 8px; }
   .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .key {
-    background: #f2f4f7; border: 1px solid var(--line); border-radius: 16px; height: 62px;
-    font-size: 22px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit;
-    display: flex; align-items: center; justify-content: center; transition: background .1s;
-  }
+  .key { background: #f2f4f7; border: 1px solid var(--line); border-radius: 16px; height: 60px; font-size: 22px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; transition: background .1s; }
   .key:active { background: #e6e9ef; }
-  .key.ghost { background: transparent; border-color: transparent; color: var(--muted); font-size: 15px; }
-  .key.done { background: var(--brand); color: #fff; border-color: var(--brand); font-size: 16px; font-weight: 700; }
-  .key.done:disabled { opacity: .35; cursor: default; }
+  .key.ghost { background: transparent; border-color: transparent; color: var(--muted); font-size: 16px; }
 
-  /* confirm */
-  .avatar { width: 76px; height: 76px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 28px; margin: 4px auto 14px; }
-  .confirm-name { font-size: 20px; font-weight: 700; }
-  .confirm-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .confirm-sub .ph { color: var(--faint); }
+  /* identified / action */
+  .avatar { width: 78px; height: 78px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 28px; margin: 6px auto 14px; }
+  .who { font-size: 21px; font-weight: 700; }
+  .pos { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .statusline { display: inline-flex; align-items: center; gap: 7px; margin-top: 16px; font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
+  .statusline.out { color: var(--muted); background: #eef0f3; }
+  .statusline.in { color: var(--success); background: var(--success-soft); }
+  .statusline.errand { color: var(--blue); background: var(--blue-soft); }
+  .statusline .i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
-  /* success overlay */
+  .primary { margin-top: 30px; width: 100%; border: 0; cursor: pointer; font-family: inherit; background: var(--brand); color: var(--brand-ink); font-size: 21px; font-weight: 700; padding: 21px; border-radius: 18px; box-shadow: 0 10px 24px rgba(15,118,110,.32); transition: transform .08s ease; }
+  .primary:active { transform: scale(.98); }
+  .primary.amber { background: #ea8c12; box-shadow: 0 10px 24px rgba(234,140,18,.30); }
+  .secondary { margin-top: 14px; width: 100%; background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 15px; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; }
+  .secondary:hover { border-color: var(--brand); color: var(--brand); }
+  .notme { margin-top: 18px; background: none; border: 0; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .notme:hover { color: var(--red); }
+  .photo-hint { display: flex; align-items: center; gap: 7px; margin-top: 20px; font-size: 12px; color: var(--faint); }
+
   .success { position: absolute; inset: 0; background: var(--success); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; }
   .success .check { width: 86px; height: 86px; border-radius: 50%; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; animation: pop .4s ease; }
-  .success h2 { font-size: 26px; font-weight: 800; }
+  .success h2 { font-size: 25px; font-weight: 800; }
   .success .t { font-size: 46px; font-weight: 800; margin-top: 10px; letter-spacing: -.02em; }
   .success .bye { font-size: 14px; opacity: .9; margin-top: 14px; }
   @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
-  /* errand sheet */
   .sheet { position: absolute; inset: auto 0 0 0; background: var(--surface); border-radius: 24px 24px 0 0; padding: 22px 22px 26px; box-shadow: 0 -10px 40px rgba(16,24,40,.20); animation: rise .22s ease; }
   @keyframes rise { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
   .sheet h3 { font-size: 16px; margin-bottom: 4px; }
@@ -134,17 +99,17 @@
   .chip:hover { border-color: var(--brand); color: var(--brand); }
   .chip.sel { background: var(--brand); border-color: var(--brand); color: #fff; }
 
-  /* demo state switcher (mockup control) */
-  .demo-ctl { display: flex; justify-content: center; gap: 8px; margin: 18px 0 4px; }
-  .demo-ctl button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; color: var(--muted); }
-  .demo-ctl button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .demo-note { text-align: center; font-size: 12px; color: var(--faint); margin: 8px 0 24px; }
+  .demo-helper { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 20px 0 4px; }
+  .demo-helper .dh { display: flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 12.5px; color: var(--muted); cursor: pointer; font-family: inherit; }
+  .demo-helper .dh b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .demo-helper .dh:hover { border-color: var(--brand); }
+  .demo-note { text-align: center; font-size: 12px; color: var(--faint); margin: 10px 0 26px; }
 
-  /* ---- dashboard / sheet / import ---- */
+  /* dashboard / sheet / import */
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; box-shadow: var(--shadow-sm); }
   .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); font-weight: 600; margin-bottom: 14px; }
   .grid { display: grid; gap: 18px; }
-  .cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .cols-4 { grid-template-columns: repeat(4, 1fr); }
   .cols-2 { grid-template-columns: 1.4fr 1fr; }
   .kpi { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--surface); }
   .kpi .n { font-size: 30px; font-weight: 800; }
@@ -159,34 +124,23 @@
   .pill.errand { background: var(--blue-soft); color: var(--blue); }
   .pill.absent { background: var(--red-soft); color: var(--red); }
   .pill.gray { background: #eef0f3; color: var(--muted); }
-  .btn { display: inline-block; background: var(--brand); color: #fff; border: 0; padding: 11px 18px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn { display: inline-block; background: var(--brand); color: #fff; border: 0; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
   .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
-  .btn.sm { padding: 7px 13px; font-size: 13px; }
-  .muted { color: var(--muted); }
-  .faint { color: var(--faint); }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .spread { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-
-  /* empty states */
-  .empty { text-align: center; padding: 60px 30px; }
-  .empty .glyph { width: 74px; height: 74px; border-radius: 22px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; margin: 0 auto 18px; }
-  .empty h3 { font-size: 17px; font-weight: 700; }
-  .empty p { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 380px; margin-left: auto; margin-right: auto; line-height: 1.55; }
-  .empty .btn { margin-top: 20px; }
-
-  .dropzone { border: 2px dashed var(--line); border-radius: 18px; padding: 54px 30px; text-align: center; color: var(--muted); background: #fafbfc; }
+  .dropzone { border: 2px dashed var(--line); border-radius: 18px; padding: 40px 30px; text-align: center; color: var(--muted); background: #fafbfc; }
   .dropzone b { color: var(--brand); }
   .dropzone .ext { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
   .dropzone .ext span { font-size: 12px; font-weight: 600; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
-
-  @media (max-width: 760px) { .cols-3, .cols-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .cols-4, .cols-2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 
   <div class="meta">
     <span class="mark">⏱ Clock-In Pilot</span>
-    <span class="tag">UI mockup · no data</span>
+    <span class="tag">UI mockup · demo data</span>
     <nav>
       <button data-t="kiosk" class="active">Kiosk</button>
       <button data-t="dash">Dashboard</button>
@@ -199,12 +153,13 @@
 
     <!-- ==================== KIOSK ==================== -->
     <section class="screen active" id="kiosk">
-      <div class="demo-ctl">
-        <button data-mode="arriving" class="on">Arriving</button>
-        <button data-mode="leaving">Leaving</button>
-        <button data-mode="errand">On errand</button>
+      <div class="demo-helper">
+        <button class="dh" data-ec="00312"><b>00312</b> P. Moyo — arriving</button>
+        <button class="dh" data-ec="00418"><b>00418</b> T. Ncube — clocked in</button>
+        <button class="dh" data-ec="00209"><b>00209</b> S. Chirwa — on errand</button>
+        <button class="dh" data-ec="00551"><b>00551</b> R. Dube — arriving</button>
       </div>
-      <div class="demo-note">The action adapts to the person's state — one decision, never a menu.</div>
+      <div class="demo-note">Tap an EC (or type it on the keypad) to see the contextual buttons.</div>
 
       <div class="kiosk-wrap">
         <div class="device">
@@ -212,39 +167,45 @@
 
             <div class="khead">
               <div class="brand"><span class="dot"></span> Clock In</div>
-              <span class="status on" id="sync"><span class="pulse"></span><span id="syncTxt">Online</span></span>
+              <div class="school">Mbare High School</div>
+              <span class="status on"><span class="pulse"></span>Online</span>
             </div>
 
-            <div class="kbody" id="kbody">
+            <!-- ENTRY -->
+            <div class="kbody" id="entry">
               <div class="clock tnum" id="clock">07:12</div>
               <div class="date" id="date"></div>
-              <div class="school" id="school">School name <span class="ph">not set</span></div>
-
-              <button class="primary" id="primary">Clock in</button>
-              <button class="secondary" id="secondary">Start errand</button>
-              <div class="hint">Enter your EC number · time is recorded automatically</div>
-            </div>
-
-            <!-- keypad view (replaces kbody content) -->
-            <div class="kbody" id="entry" style="display:none;">
-              <div class="school" style="font-weight:600; color:var(--muted); font-size:14px;">Enter your EC number</div>
+              <div class="prompt">Enter your EC number</div>
+              <div class="prompt-sub">The system recognises you — nothing else to type.</div>
               <div class="ec-display tnum" id="ecd"></div>
-              <div class="keypad">
-                <div class="keys" id="keys"></div>
+              <div class="err" id="err"></div>
+              <div class="keypad"><div class="keys" id="keys"></div></div>
+            </div>
+
+            <!-- IDENTIFIED / ACTION -->
+            <div class="kbody" id="action" style="display:none;">
+              <div class="avatar" id="av">PM</div>
+              <div class="who" id="who">P. Moyo</div>
+              <div class="pos" id="pos">Teacher · EC 00312</div>
+              <div class="statusline out" id="statusline"><span class="i"></span><span id="statusTxt">Not clocked in yet</span></div>
+              <button class="primary" id="primary">Clock in</button>
+              <button class="secondary" id="secondary" style="display:none;">Start errand</button>
+              <button class="notme" id="notme">Not me — go back</button>
+              <div class="photo-hint">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                Photo taken automatically on punch
               </div>
             </div>
 
-            <!-- success overlay -->
+            <!-- SUCCESS -->
             <div class="success" id="success" style="display:none;">
-              <div class="check">
-                <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-              </div>
+              <div class="check"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
               <h2 id="successTitle">Clocked in</h2>
               <div class="t tnum" id="successTime">07:12</div>
-              <div class="bye">Have a good day</div>
+              <div class="bye" id="bye">Have a good day</div>
             </div>
 
-            <!-- errand reason sheet -->
+            <!-- ERRAND SHEET -->
             <div class="sheet" id="errandSheet" style="display:none;">
               <h3>Reason for errand</h3>
               <div class="s">Record why you're leaving, then confirm.</div>
@@ -266,36 +227,78 @@
         <span class="pill gray" style="font-size:12px;">● synced just now</span>
       </div>
 
-      <div class="grid cols-3" style="margin-bottom:18px;">
-        <div class="kpi"><div class="n tnum">0</div><div class="l">Present</div></div>
-        <div class="kpi"><div class="n tnum">0</div><div class="l">Late</div></div>
-        <div class="kpi"><div class="n tnum">0</div><div class="l">On errand</div></div>
+      <div class="grid cols-4" style="margin-bottom:18px;">
+        <div class="kpi"><div class="n tnum" style="color:var(--success)">12</div><div class="l">Present</div></div>
+        <div class="kpi"><div class="n tnum" style="color:var(--amber)">3</div><div class="l">Late</div></div>
+        <div class="kpi"><div class="n tnum" style="color:var(--blue)">1</div><div class="l">On errand</div></div>
+        <div class="kpi"><div class="n tnum" style="color:var(--muted)">2</div><div class="l">Not in</div></div>
       </div>
 
-      <div class="card">
-        <div class="empty">
-          <div class="glyph">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          </div>
-          <h3>No punches yet today</h3>
-          <p>As teachers clock in at the kiosk, they'll appear here in real time — who's in, late, on an errand, or not in.</p>
-          <a class="btn" data-t="import" href="#import">Import staff to get started</a>
+      <div class="card" style="margin-bottom:18px;">
+        <h2>Staff — live board</h2>
+        <table>
+          <thead><tr><th>Name</th><th>EC</th><th>Position</th><th>In</th><th>Errand</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><b>P. Moyo</b></td><td class="tnum">00312</td><td>Teacher</td><td class="tnum">07:12</td><td>—</td><td><span class="pill in">IN</span></td></tr>
+            <tr><td>T. Ncube</td><td class="tnum">00418</td><td>Teacher</td><td class="tnum">07:41</td><td>—</td><td><span class="pill late">LATE · +11m</span></td></tr>
+            <tr><td>S. Chirwa</td><td class="tnum">00209</td><td>Teacher</td><td class="tnum">07:05</td><td>10:30 → 11:05</td><td><span class="pill errand">ERRAND</span></td></tr>
+            <tr><td>R. Dube</td><td class="tnum">00551</td><td>HOD — Maths</td><td class="tnum">—</td><td>—</td><td><span class="pill gray">NOT IN</span></td></tr>
+            <tr><td>L. Banda</td><td class="tnum">00197</td><td>Teacher</td><td class="tnum">—</td><td>—</td><td><span class="pill absent">ABSENT</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid cols-2">
+        <div class="card">
+          <h2>Flags &amp; trends — 30 days</h2>
+          <table>
+            <thead><tr><th>Teacher</th><th>Avg in</th><th>Late days</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>T. Ncube</td><td class="tnum">07:46</td><td class="tnum">9</td><td><span class="pill late">watch</span></td></tr>
+              <tr><td>R. Dube</td><td class="tnum">07:58</td><td class="tnum">14</td><td><span class="pill absent">flag</span></td></tr>
+              <tr><td>P. Moyo</td><td class="tnum">07:18</td><td class="tnum">0</td><td><span class="pill in">good</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h2>Corrections</h2>
+          <div class="muted" style="font-size:13px; margin-bottom:10px;">Missed punches awaiting approval.</div>
+          <table>
+            <thead><tr><th>Teacher</th><th>Requested</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>L. Banda</td><td>Clock-in 07:50</td><td><button class="btn" style="padding:6px 12px;">Approve</button></td></tr>
+              <tr><td>R. Dube</td><td>Clock-out 16:10</td><td><button class="btn" style="padding:6px 12px;">Approve</button></td></tr>
+            </tbody>
+          </table>
+          <div class="faint" style="font-size:12px; margin-top:10px;">Recorded alongside the original — never overwritten.</div>
         </div>
       </div>
     </section>
 
     <!-- ==================== DAILY SHEET ==================== -->
     <section class="screen" id="sheet">
-      <h1>Daily attendance register</h1>
-      <div class="lead" style="margin-bottom:18px;">Friday, 18 December 2026</div>
+      <div class="spread" style="margin-bottom:18px;">
+        <div>
+          <h1>Daily attendance register</h1>
+          <div class="lead">Mbare High School · Friday, 18 December 2026</div>
+        </div>
+        <button class="btn ghost" onclick="window.print()">Print / save PDF</button>
+      </div>
 
       <div class="card">
-        <div class="empty">
-          <div class="glyph">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 13h6M9 17h6"/></svg>
-          </div>
-          <h3>No register for today yet</h3>
-          <p>Once staff clock in, this page becomes a printable daily sheet — name, EC, in/out times, errands and status.</p>
+        <table>
+          <thead><tr><th>#</th><th>Name</th><th>EC</th><th>Position</th><th>In</th><th>Errand</th><th>Out</th><th>Status</th><th>Remarks</th></tr></thead>
+          <tbody>
+            <tr><td class="tnum">1</td><td>P. Moyo</td><td class="tnum">00312</td><td>Teacher</td><td class="tnum">07:12</td><td>—</td><td>—</td><td><span class="pill in">Present</span></td><td></td></tr>
+            <tr><td class="tnum">2</td><td>T. Ncube</td><td class="tnum">00418</td><td>Teacher</td><td class="tnum">07:41</td><td>—</td><td>—</td><td><span class="pill late">Late</span></td><td></td></tr>
+            <tr><td class="tnum">3</td><td>S. Chirwa</td><td class="tnum">00209</td><td>Teacher</td><td class="tnum">07:05</td><td>10:30 → 11:05 · school</td><td>—</td><td><span class="pill in">Present</span></td><td>School business</td></tr>
+            <tr><td class="tnum">4</td><td>R. Dube</td><td class="tnum">00551</td><td>HOD — Maths</td><td>—</td><td>—</td><td>—</td><td><span class="pill absent">Absent</span></td><td>Pending correction</td></tr>
+            <tr><td class="tnum">5</td><td>L. Banda</td><td class="tnum">00197</td><td>Teacher</td><td>—</td><td>—</td><td>—</td><td><span class="pill absent">Absent</span></td><td>Pending correction</td></tr>
+          </tbody>
+        </table>
+        <div class="spread" style="margin-top:20px;">
+          <div class="muted" style="font-size:13px;">Present 12 · Late 3 · Errand 1 · Absent 2</div>
+          <div class="muted" style="font-size:13px;">Head: ______________ &nbsp; Deputy: ______________</div>
         </div>
       </div>
     </section>
@@ -305,11 +308,27 @@
       <h1>Import staff</h1>
       <div class="lead" style="margin-bottom:18px;">Upload your EC register as Excel (.xlsx) or CSV.</div>
 
-      <div class="card">
+      <div class="card" style="margin-bottom:18px;">
         <div class="dropzone">
           <div style="font-size:15px; font-weight:600; color:var(--ink);">Drag &amp; drop your register here, or <b>browse</b></div>
           <div class="muted" style="font-size:13px; margin-top:6px;">EC number · Name · Position</div>
           <div class="ext"><span>.xlsx</span><span>.csv</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Preview — 3 of 5 rows</h2>
+        <table>
+          <thead><tr><th>EC</th><th>Name</th><th>Position</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td class="tnum">00312</td><td>P. Moyo</td><td>Teacher</td><td><span class="pill in">ready</span></td></tr>
+            <tr><td class="tnum">00418</td><td>T. Ncube</td><td>Teacher</td><td><span class="pill in">ready</span></td></tr>
+            <tr><td class="tnum">00551</td><td>R. Dube</td><td>HOD — Maths</td><td><span class="pill late">duplicate EC — review</span></td></tr>
+          </tbody>
+        </table>
+        <div class="row" style="margin-top:16px;">
+          <button class="btn">Import 4 staff</button>
+          <span class="faint" style="font-size:12px;">Emits a StaffRegistered event per person (source of truth).</span>
         </div>
       </div>
     </section>
@@ -320,133 +339,128 @@
     // ---- meta nav ----
     const tabs = document.querySelectorAll('.meta nav button');
     const screens = document.querySelectorAll('.screen');
-    function show(id) {
-      tabs.forEach(x => x.classList.toggle('active', x.dataset.t === id));
-      screens.forEach(s => s.classList.toggle('active', s.id === id));
-    }
+    function show(id) { tabs.forEach(x => x.classList.toggle('active', x.dataset.t === id)); screens.forEach(s => s.classList.toggle('active', s.id === id)); }
     tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
-    document.querySelectorAll('[data-t]').forEach(el => {
-      if (!el.matches('.meta nav button')) el.addEventListener('click', () => show(el.dataset.t));
-    });
+    document.querySelectorAll('a[data-t]').forEach(a => a.addEventListener('click', () => show(a.dataset.t)));
+
+    // ---- demo data ----
+    const STAFF = {
+      '00312': { name: 'P. Moyo',   pos: 'Teacher',      state: 'out',    inTime: null },
+      '00418': { name: 'T. Ncube',  pos: 'Teacher',      state: 'in',     inTime: '07:41' },
+      '00209': { name: 'S. Chirwa', pos: 'Teacher',      state: 'errand', inTime: '07:05', errandReason: 'School business' },
+      '00551': { name: 'R. Dube',   pos: 'HOD — Maths',  state: 'out',    inTime: null },
+      '00197': { name: 'L. Banda',  pos: 'Teacher',      state: 'out',    inTime: null },
+    };
+    const initials = n => n.replace(/^[A-Z]\. /,'').split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase();
 
     // ---- live clock ----
-    const now = new Date();
     const clockEl = document.getElementById('clock');
     const dateEl = document.getElementById('date');
-    const fmt = (d) => { const p=n=>String(n).padStart(2,'0'); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
-    const fmtDate = (d) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    clockEl.textContent = fmt(now);
-    dateEl.textContent = fmtDate(now);
+    const fmt = d => String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    const fmtDate = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    clockEl.textContent = fmt(new Date());
+    dateEl.textContent = fmtDate(new Date());
     setInterval(() => { const d = new Date(); clockEl.textContent = fmt(d); dateEl.textContent = fmtDate(d); }, 1000);
 
     // ---- kiosk state machine ----
-    let mode = 'arriving';   // arriving | leaving | errand
-    let step = 'idle';       // idle | entry | confirm | success
     let ec = '';
-    const kbody = document.getElementById('kbody');
-    const entry = document.getElementById('entry');
+    let current = null;
+    const entryView = document.getElementById('entry');
+    const actionView = document.getElementById('action');
     const success = document.getElementById('success');
     const errandSheet = document.getElementById('errandSheet');
     const primary = document.getElementById('primary');
     const secondary = document.getElementById('secondary');
 
-    const MODE = {
-      arriving: { label: 'Clock in', cls: '', success: 'Clocked in', bye: 'Have a good day' },
-      leaving:  { label: 'Clock out', cls: 'amber', success: 'Clocked out', bye: 'See you tomorrow' },
-      errand:   { label: 'Back from errand', cls: '', success: 'Back from errand', bye: 'Welcome back' },
-    };
-
-    function renderIdle() {
-      const m = MODE[mode];
-      primary.textContent = m.label;
-      primary.className = 'primary ' + m.cls;
-      primary.style.display = 'block';
-      secondary.style.display = (mode === 'leaving') ? 'block' : 'none';
-      secondary.textContent = 'Start errand';
-    }
-    function renderEntry() {
-      kbody.style.display = 'none';
-      entry.style.display = 'flex';
-      ec = '';
+    function reset() {
+      ec = ''; current = null;
+      entryView.style.display = 'flex';
+      actionView.style.display = 'none';
+      success.style.display = 'none';
+      errandSheet.style.display = 'none';
+      document.getElementById('err').textContent = '';
       drawEC();
     }
     function drawEC() {
       const el = document.getElementById('ecd');
-      if (!ec) { el.innerHTML = '<span class="off">·····</span>'; }
-      else { el.textContent = ec + '·'.repeat(Math.max(0, 5 - ec.length)); }
-      document.getElementById('done').disabled = ec.length < 4;
+      el.innerHTML = ec ? ec + '<span class="off">' + '·'.repeat(Math.max(0,5-ec.length)) + '</span>' : '<span class="off">·····</span>';
     }
-    function renderSuccess() {
-      entry.style.display = 'none';
+    function identify() {
+      current = STAFF[ec] || null;
+      const err = document.getElementById('err');
+      if (!current) { err.textContent = 'EC not found — check with the office.'; return; }
+      err.textContent = '';
+      entryView.style.display = 'none';
+      actionView.style.display = 'flex';
+      document.getElementById('av').textContent = initials(current.name);
+      document.getElementById('who').textContent = current.name;
+      document.getElementById('pos').textContent = current.pos + ' · EC ' + ec;
+
+      const sl = document.getElementById('statusline');
+      const st = document.getElementById('statusTxt');
+      if (current.state === 'out') {
+        sl.className = 'statusline out'; st.textContent = 'Not clocked in yet';
+        primary.textContent = 'Clock in'; primary.className = 'primary'; secondary.style.display = 'none';
+      } else if (current.state === 'in') {
+        sl.className = 'statusline in'; st.textContent = 'Clocked in · ' + current.inTime;
+        primary.textContent = 'Clock out'; primary.className = 'primary amber'; secondary.style.display = 'block'; secondary.textContent = 'Start errand';
+      } else {
+        sl.className = 'statusline errand'; st.textContent = 'On errand · ' + current.errandReason;
+        primary.textContent = 'Back from errand'; primary.className = 'primary'; secondary.style.display = 'block'; secondary.textContent = 'Clock out (end day)';
+      }
+    }
+    function doPunch(label, bye) {
       success.style.display = 'flex';
-      const m = MODE[mode];
-      document.getElementById('successTitle').textContent = m.success;
+      document.getElementById('successTitle').textContent = label;
       document.getElementById('successTime').textContent = fmt(new Date());
-      document.querySelector('#success .bye').textContent = m.bye;
-      setTimeout(() => {
-        success.style.display = 'none';
-        step = 'idle';
-        kbody.style.display = 'flex';
-        renderIdle();
-      }, 2400);
-    }
-    function reset() {
-      step = 'idle';
-      kbody.style.display = 'flex';
-      entry.style.display = 'none';
-      success.style.display = 'none';
-      errandSheet.style.display = 'none';
-      renderIdle();
+      document.getElementById('bye').textContent = bye;
+      setTimeout(reset, 2400);
     }
 
-    // build keypad
+    // keypad
     const keys = document.getElementById('keys');
-    const keyDefs = ['1','2','3','4','5','6','7','8','9','⌫','0',''];
-    keyDefs.forEach(k => {
+    ['1','2','3','4','5','6','7','8','9','⌫','0','C'].forEach(k => {
       const b = document.createElement('button');
-      b.className = 'key' + (k === '⌫' ? ' ghost' : '');
-      if (k === '') { b.className = 'key done'; b.id = 'done'; b.textContent = 'Done'; }
-      else b.textContent = k;
+      b.className = 'key' + (k === '⌫' || k === 'C' ? ' ghost' : '');
+      b.textContent = k;
       b.addEventListener('click', () => {
         if (k === '⌫') { ec = ec.slice(0, -1); drawEC(); }
-        else if (b.id === 'done') { if (ec.length >= 4) renderSuccess(); }
-        else { if (ec.length < 8) { ec += k; drawEC(); } }
+        else if (k === 'C') { ec = ''; document.getElementById('err').textContent = ''; drawEC(); }
+        else { if (ec.length < 6) { ec += k; drawEC(); if (ec.length === 5) identify(); } }
       });
       keys.appendChild(b);
     });
-    document.getElementById('ecd').addEventListener('click', () => {});
 
-    primary.addEventListener('click', renderEntry);
+    // demo helper chips
+    document.querySelectorAll('.demo-helper .dh').forEach(c => c.addEventListener('click', () => { ec = c.dataset.ec; drawEC(); identify(); }));
+
+    // action buttons
+    primary.addEventListener('click', () => {
+      if (!current) return;
+      const label = primary.textContent;
+      const bye = label === 'Clock out' || label === 'Clock out (end day)' ? 'See you tomorrow' : 'Have a good day';
+      doPunch(label, bye);
+    });
     secondary.addEventListener('click', () => {
+      if (secondary.textContent === 'Clock out (end day)') { doPunch('Clocked out', 'See you tomorrow'); return; }
       errandSheet.style.display = 'block';
       const chips = document.getElementById('chips');
       chips.innerHTML = '';
-      ['School business', 'Personal', 'Hospital', 'Social visit', 'Other'].forEach((r, i) => {
+      ['School business','Personal','Hospital','Social visit','Other'].forEach((r,i) => {
         const c = document.createElement('button');
-        c.className = 'chip' + (i === 0 ? ' sel' : '');
+        c.className = 'chip' + (i===0 ? ' sel' : '');
         c.textContent = r;
         c.addEventListener('click', () => {
-          chips.querySelectorAll('.chip').forEach(x => x.classList.remove('sel'));
-          c.classList.add('sel');
           errandSheet.style.display = 'none';
-          mode = 'errand';
-          renderIdle();
+          current.state = 'errand'; current.errandReason = r;
+          doPunch('Errand out', 'See you soon');
         });
         chips.appendChild(c);
       });
     });
+    document.getElementById('notme').addEventListener('click', reset);
 
-    // demo state switcher
-    document.querySelectorAll('.demo-ctl button').forEach(b => {
-      b.addEventListener('click', () => {
-        document.querySelectorAll('.demo-ctl button').forEach(x => x.classList.remove('on'));
-        b.classList.add('on');
-        mode = b.dataset.mode;
-        reset();
-      });
-    });
-
-    renderIdle();
+    reset();
   </script>
 </body>
 </html>
