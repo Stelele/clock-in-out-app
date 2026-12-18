@@ -82,9 +82,9 @@ sheet. The pilot proves the concept at one school before any country-wide rollou
 |---|---|---|
 | `School` | id, name, schedule config | v1 = one row; `id` kept for future multi-school |
 | `Staff` | id, ecNumber (unique), name, position, active | EC↔person mapping; imported by admin (CSV) |
-| `Punch` | id (client UUID), staffId, type, serverTime, clientTime, photoKey?, offlineFlag | `type` ∈ {ClockIn, ErrandOut, ErrandBack, ClockOut} |
+| `Punch` | id (client UUID), staffId, type, occurredAt, receivedAt, photoKey?, offlineFlag, clockSkew? | `type` ∈ {ClockIn, ErrandOut, ErrandBack, ClockOut}; `occurredAt` = device clock at punch (used for reporting), `receivedAt` = server receipt (dedup/ordering), `clockSkew` set when device clock is off |
 | `Errand` | punchId, reasonCode, reasonText | reasonCode ∈ {school, personal, hospital, social, other} (configurable) |
-| `Correction` | id, staffId, date, intendedTime, reason, requestedBy, approvedBy, approvedAt, status | for missed/forgot punches; stored **alongside** originals, never overwrite |
+| `Correction` | id, staffId, date, type, intendedTime, reason, recordedBy, approvedAt | `type` ∈ {ClockIn, ErrandOut, ErrandBack, ClockOut} — which punch it supplies; recorded **alongside** originals, never overwrites |
 | `AuditLog` | id, actor, action, entity, timestamp | immutable trail for review |
 
 **Punch state machine:**
@@ -136,7 +136,7 @@ Defaults are the cousin's stated times; stored on `School` so each school can di
  │  └───────────────────────┘│              │ P. Moyo  07:12  —     IN     │
  │  status: ✓ recorded 07:12 │              │ T. Ncube 07:41  —     LATE   │
  └───────────────────────────┘              │ A. Dube   —     —     ERRAND │
-                                            │ first in: 06:55 · last out —  │
+                                            │ first in: 07:01 · last out —  │
                                             │ avg in (term): 07:18          │
                                             └──────────────────────────────┘
 ```
@@ -152,6 +152,18 @@ Defaults are the cousin's stated times; stored on `School` so each school can di
 | Duplicate / double submit | Idempotent POST keyed on client punch UUID |
 | Clock tampering | `serverTime` is authoritative; `clientTime` kept only for forensics |
 | Forgotten clock-in | Head approves a `Correction`; original state preserved, not overwritten |
+
+## Pilot resolutions (settled at review — treat as builder calls)
+
+| # | Question | Resolution |
+|---|---|---|
+| 1 | Timestamp on an offline punch | Punch carries `occurredAt` (device clock at punch, used for reporting) + `receivedAt` (server receipt). Device clock is checked against the server on each connect; a large skew sets `clockSkew` and surfaces the punch for review. |
+| 2 | Daily reset & forgotten clock-out/errand | Attendance state is **derived per day**, not persisted. A forgotten clock-out or errand-back is auto-closed at day end and surfaced as an "unclosed" exception for the head; a new day's first clock-in is always allowed. |
+| 3 | Correction shape & who approves | v1: the head/deputy create and approve in **one step** (teachers have no accounts). A correction supplies a missing punch of a given `type`; flags (late/early-out) are recomputed from the corrected time and the sheet marks the entry "corrected". |
+| 4 | Photo consent, access, retention | Consent is shown once at first punch (refusal → punch still recorded, `photo: none` flag). Head/deputy view photos in the dashboard audit. Retention = one term (~3 months), then auto-purged. Hosting region is noted for CDPA cross-border compliance. |
+| 5 | One kiosk or several | Pilot = **one kiosk**; local state enforces "already IN". Multi-kiosk reconciliation (server-side conflict model) is deferred to v2. |
+| 6 | Dashboard during an outage | Cloud-only: dashboard shows **last-synced** data with a "last synced" indicator. The kiosk itself shows today's on-device tally, so there is always a local readout. A LAN mirror is a v2 option. |
+| 7 | Out-of-window punches, terms, holidays | Out-of-window punches are **accepted and flagged** (early / late / early-out), never rejected. "Average times" are scoped to the last 30 working days. Admin can mark a date non-working (holiday/half-day); no full term calendar in v1. |
 
 ## Decisions locked (from conversation)
 
