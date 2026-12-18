@@ -35,7 +35,7 @@
   h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
   .lead { color: var(--muted); font-size: 14px; margin-top: 4px; }
 
-  /* ---- kiosk device (landscape-first, responsive) ---- */
+  /* ---- kiosk device ---- */
   .kiosk-wrap { display: flex; justify-content: center; align-items: flex-start; }
   .device { width: min(880px, 100%); background: #0b0f16; border-radius: 28px; padding: 12px; box-shadow: var(--shadow-lg); }
   .device .screen-inner { background: var(--surface); border-radius: 20px; overflow: hidden; min-height: 520px; display: flex; flex-direction: column; position: relative; }
@@ -51,7 +51,6 @@
 
   .kbody { flex: 1; display: grid; grid-template-columns: 1.05fr 1fr; }
 
-  /* left — entry / keypad */
   .left { padding: 24px 26px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
   .clock { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
   .date { font-size: 12.5px; color: var(--muted); margin-top: 4px; font-weight: 500; }
@@ -66,7 +65,6 @@
   .key:active { background: #e6e9ef; }
   .key.ghost { background: transparent; border-color: transparent; color: var(--muted); font-size: 15px; }
 
-  /* right — context / action */
   .right { padding: 26px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   .idle-icon { width: 62px; height: 62px; border-radius: 18px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
   .idle-h { font-size: 17px; font-weight: 700; }
@@ -137,6 +135,7 @@
   .pill.gray { background: #eef0f3; color: var(--muted); }
   .btn { display: inline-block; background: var(--brand); color: #fff; border: 0; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
   .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.deny { background: #fff; color: var(--red); border: 1px solid var(--red-line); }
   .muted { color: var(--muted); } .faint { color: var(--faint); }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .spread { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -145,10 +144,27 @@
   .dropzone .ext { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
   .dropzone .ext span { font-size: 12px; font-weight: 600; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
 
-  @media (max-width: 640px) {
+  /* ---- toasts ---- */
+  .toasts { position: fixed; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 200; align-items: flex-end; }
+  .toast { display: flex; align-items: center; gap: 11px; background: #0f172a; color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 500; box-shadow: 0 12px 30px rgba(16,24,40,.28); animation: tin .25s ease; max-width: min(360px, calc(100vw - 40px)); }
+  .toast .ic { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; color: #fff; }
+  .toast .ic svg { width: 12px; height: 12px; }
+  .toast.success .ic { background: var(--success); }
+  .toast.error .ic { background: var(--red); }
+  .toast.info .ic { background: var(--blue); }
+  .toast.out { animation: tout .25s ease forwards; }
+  @keyframes tin { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes tout { to { transform: translateY(12px); opacity: 0; } }
+
+  /* ---- portrait / narrow: single-column "old" layout ---- */
+  @media (max-width: 700px), (orientation: portrait) {
     .kbody { grid-template-columns: 1fr; }
-    .left { border-right: none; border-bottom: 1px solid var(--line); }
+    .left { border-right: none; border-bottom: 1px solid var(--line); align-items: center; text-align: center; padding: 30px 26px 24px; }
+    .clock { font-size: 48px; }
+    .keypad { margin-left: auto; margin-right: auto; }
+    .right { padding: 22px 26px; }
     .cols-4, .cols-2 { grid-template-columns: 1fr; }
+    .toasts { right: 16px; left: 16px; align-items: stretch; }
   }
 </style>
 </head>
@@ -175,7 +191,7 @@
         <button class="dh" data-ec="00209"><b>00209</b> S. Chirwa — on errand</button>
         <button class="dh" data-ec="00551"><b>00551</b> R. Dube — arriving</button>
       </div>
-      <div class="demo-note">Landscape-first, responsive to any device. Tap an EC (or type it) to see the contextual buttons.</div>
+      <div class="demo-note">Landscape = two panels · portrait / narrow = single column. Tap an EC (or type it) to see the contextual buttons.</div>
 
       <div class="kiosk-wrap">
         <div class="device">
@@ -189,7 +205,6 @@
             </div>
 
             <div class="kbody">
-              <!-- LEFT: entry / keypad -->
               <div class="left">
                 <div class="clock tnum" id="clock">07:12</div>
                 <div class="date" id="date"></div>
@@ -200,7 +215,6 @@
                 <div class="keypad"><div class="keys" id="keys"></div></div>
               </div>
 
-              <!-- RIGHT: context / action -->
               <div class="right" id="right">
                 <div id="idlePanel">
                   <div class="idle-icon">
@@ -235,7 +249,6 @@
               </div>
             </div>
 
-            <!-- SUCCESS -->
             <div class="success" id="success" style="display:none;">
               <div class="check"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
               <h2 id="successTitle">Clocked in</h2>
@@ -243,7 +256,6 @@
               <div class="bye" id="bye">Have a good day</div>
             </div>
 
-            <!-- ERRAND SHEET -->
             <div class="sheet" id="errandSheet" style="display:none;">
               <h3>Reason for errand</h3>
               <div class="s">Record why you're leaving, then confirm.</div>
@@ -304,8 +316,16 @@
           <table>
             <thead><tr><th>Teacher</th><th>Requested</th><th></th></tr></thead>
             <tbody>
-              <tr><td>L. Banda</td><td>Clock-in 07:50</td><td><button class="btn" style="padding:6px 12px;">Approve</button></td></tr>
-              <tr><td>R. Dube</td><td>Clock-out 16:10</td><td><button class="btn" style="padding:6px 12px;">Approve</button></td></tr>
+              <tr><td>L. Banda</td><td>Clock-in 07:50</td>
+                <td><div class="row" style="gap:6px;">
+                  <button class="btn" data-act="approve" data-name="L. Banda" data-kind="Clock-in" style="padding:6px 12px;">Approve</button>
+                  <button class="btn deny" data-act="deny" data-name="L. Banda" style="padding:6px 12px;">Deny</button>
+                </div></td></tr>
+              <tr><td>R. Dube</td><td>Clock-out 16:10</td>
+                <td><div class="row" style="gap:6px;">
+                  <button class="btn" data-act="approve" data-name="R. Dube" data-kind="Clock-out" style="padding:6px 12px;">Approve</button>
+                  <button class="btn deny" data-act="deny" data-name="R. Dube" style="padding:6px 12px;">Deny</button>
+                </div></td></tr>
             </tbody>
           </table>
           <div class="faint" style="font-size:12px; margin-top:10px;">Recorded alongside the original — never overwritten.</div>
@@ -365,13 +385,15 @@
           </tbody>
         </table>
         <div class="row" style="margin-top:16px;">
-          <button class="btn">Import 4 staff</button>
+          <button class="btn" id="importBtn">Import 4 staff</button>
           <span class="faint" style="font-size:12px;">Emits a StaffRegistered event per person (source of truth).</span>
         </div>
       </div>
     </section>
 
   </div>
+
+  <div class="toasts" id="toasts"></div>
 
   <script>
     // ---- meta nav ----
@@ -380,6 +402,36 @@
     function show(id) { tabs.forEach(x => x.classList.toggle('active', x.dataset.t === id)); screens.forEach(s => s.classList.toggle('active', s.id === id)); }
     tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
     document.querySelectorAll('a[data-t]').forEach(a => a.addEventListener('click', () => show(a.dataset.t)));
+
+    // ---- toasts ----
+    const toastsEl = document.getElementById('toasts');
+    const ICONS = {
+      success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+      error:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+      info:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 8h.01M12 12v4"/></svg>'
+    };
+    function toast(msg, type = 'success') {
+      const t = document.createElement('div');
+      t.className = 'toast ' + type;
+      t.innerHTML = '<span class="ic">' + (ICONS[type] || ICONS.info) + '</span><span>' + msg + '</span>';
+      toastsEl.appendChild(t);
+      setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, 3400);
+    }
+
+    // ---- corrections approve/deny ----
+    document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+      const name = b.dataset.name, kind = b.dataset.kind || '';
+      const approve = b.dataset.act === 'approve';
+      toast((approve ? 'Correction approved' : 'Correction denied') + ' — ' + name + ' ' + kind, approve ? 'success' : 'error');
+      const cell = b.closest('tr').querySelector('td:last-child');
+      cell.innerHTML = '<span class="pill ' + (approve ? 'in' : 'absent') + '">' + (approve ? 'Approved' : 'Denied') + '</span>';
+    }));
+
+    // ---- staff import ----
+    document.getElementById('importBtn').addEventListener('click', function() {
+      toast('4 staff imported', 'success');
+      this.textContent = '✓ Imported'; this.disabled = true; this.style.opacity = '.65';
+    });
 
     // ---- demo data ----
     const STAFF = {
