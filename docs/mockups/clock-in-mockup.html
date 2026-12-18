@@ -13,7 +13,7 @@
     --brand: #0f766e; --brand-ink: #ffffff; --brand-soft: #e7f2f1;
     --success: #059669; --success-soft: #e6f6ef;
     --amber: #b45309; --amber-soft: #fdf1e4;
-    --red: #dc2626; --red-soft: #fdecec;
+    --red: #dc2626; --red-soft: #fdecec; --red-line: #f2c8c8;
     --blue: #2563eb; --blue-soft: #eaf0fd;
     --shadow-sm: 0 1px 2px rgba(16,24,40,.05);
     --shadow-lg: 0 24px 60px rgba(16,24,40,.16);
@@ -35,53 +35,64 @@
   h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
   .lead { color: var(--muted); font-size: 14px; margin-top: 4px; }
 
-  /* kiosk */
+  /* ---- kiosk device (landscape-first, responsive) ---- */
   .kiosk-wrap { display: flex; justify-content: center; align-items: flex-start; }
-  .device { width: 400px; max-width: 100%; background: #0b0f16; border-radius: 34px; padding: 12px; box-shadow: var(--shadow-lg); }
-  .device .screen-inner { background: var(--surface); border-radius: 24px; overflow: hidden; min-height: 660px; display: flex; flex-direction: column; position: relative; }
-  .khead { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 6px; }
+  .device { width: min(880px, 100%); background: #0b0f16; border-radius: 28px; padding: 12px; box-shadow: var(--shadow-lg); }
+  .device .screen-inner { background: var(--surface); border-radius: 20px; overflow: hidden; min-height: 520px; display: flex; flex-direction: column; position: relative; }
+
+  .khead { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
   .khead .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; }
   .khead .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
-  .khead .school { font-size: 12px; color: var(--muted); margin-left: 18px; }
+  .khead .school { font-size: 12.5px; color: var(--muted); }
+  .khead .spacer { flex: 1; }
   .status { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; }
   .status.on { color: var(--success); background: var(--success-soft); }
   .status .pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-  .kbody { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 28px 30px; text-align: center; }
-  .clock { font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
-  .date { font-size: 13px; color: var(--muted); margin-top: 6px; font-weight: 500; }
+  .kbody { flex: 1; display: grid; grid-template-columns: 1.05fr 1fr; }
 
-  .prompt { font-size: 19px; font-weight: 700; margin-top: 30px; }
-  .prompt-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
-
-  .ec-display { font-size: 30px; letter-spacing: 7px; font-weight: 700; margin: 22px 0 6px; min-height: 40px; }
+  /* left — entry / keypad */
+  .left { padding: 24px 26px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  .clock { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .date { font-size: 12.5px; color: var(--muted); margin-top: 4px; font-weight: 500; }
+  .prompt { font-size: 17px; font-weight: 700; margin-top: 22px; }
+  .prompt-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .ec-display { font-size: 26px; letter-spacing: 6px; font-weight: 700; margin-top: 14px; min-height: 34px; }
   .ec-display .off { color: var(--faint); }
-  .err { font-size: 13px; color: var(--red); margin-top: 6px; min-height: 18px; }
-
-  .keypad { width: 100%; max-width: 300px; margin-top: 8px; }
-  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .key { background: #f2f4f7; border: 1px solid var(--line); border-radius: 16px; height: 60px; font-size: 22px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; transition: background .1s; }
+  .err { font-size: 12.5px; color: var(--red); margin-top: 4px; min-height: 17px; }
+  .keypad { width: 100%; max-width: 320px; margin-top: 8px; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .key { background: #f2f4f7; border: 1px solid var(--line); border-radius: 14px; height: 52px; font-size: 20px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; transition: background .1s; }
   .key:active { background: #e6e9ef; }
-  .key.ghost { background: transparent; border-color: transparent; color: var(--muted); font-size: 16px; }
+  .key.ghost { background: transparent; border-color: transparent; color: var(--muted); font-size: 15px; }
 
-  /* identified / action */
-  .avatar { width: 78px; height: 78px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 28px; margin: 6px auto 14px; }
-  .who { font-size: 21px; font-weight: 700; }
+  /* right — context / action */
+  .right { padding: 26px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .idle-icon { width: 62px; height: 62px; border-radius: 18px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+  .idle-h { font-size: 17px; font-weight: 700; }
+  .idle-p { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .tally { margin-top: 26px; display: flex; gap: 20px; }
+  .tally div { text-align: center; }
+  .tally .n { font-size: 21px; font-weight: 800; }
+  .tally .l { font-size: 11px; color: var(--muted); }
+
+  .avatar { width: 74px; height: 74px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 26px; margin-bottom: 12px; }
+  .who { font-size: 20px; font-weight: 700; }
   .pos { font-size: 13px; color: var(--muted); margin-top: 3px; }
-  .statusline { display: inline-flex; align-items: center; gap: 7px; margin-top: 16px; font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
+  .statusline { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; font-size: 13px; font-weight: 600; padding: 6px 13px; border-radius: 999px; }
   .statusline.out { color: var(--muted); background: #eef0f3; }
   .statusline.in { color: var(--success); background: var(--success-soft); }
   .statusline.errand { color: var(--blue); background: var(--blue-soft); }
   .statusline .i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
-  .primary { margin-top: 30px; width: 100%; border: 0; cursor: pointer; font-family: inherit; background: var(--brand); color: var(--brand-ink); font-size: 21px; font-weight: 700; padding: 21px; border-radius: 18px; box-shadow: 0 10px 24px rgba(15,118,110,.32); transition: transform .08s ease; }
+  .primary { margin-top: 24px; width: 100%; max-width: 320px; border: 0; cursor: pointer; font-family: inherit; background: var(--brand); color: var(--brand-ink); font-size: 19px; font-weight: 700; padding: 18px; border-radius: 16px; box-shadow: 0 10px 24px rgba(15,118,110,.32); transition: transform .08s ease; }
   .primary:active { transform: scale(.98); }
   .primary.amber { background: #ea8c12; box-shadow: 0 10px 24px rgba(234,140,18,.30); }
-  .secondary { margin-top: 14px; width: 100%; background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 15px; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; }
+  .secondary { margin-top: 12px; width: 100%; max-width: 320px; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 13px; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer; font-family: inherit; }
   .secondary:hover { border-color: var(--brand); color: var(--brand); }
-  .notme { margin-top: 18px; background: none; border: 0; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--muted); }
-  .notme:hover { color: var(--red); }
-  .photo-hint { display: flex; align-items: center; gap: 7px; margin-top: 20px; font-size: 12px; color: var(--faint); }
+  .cancel { margin-top: 12px; width: 100%; max-width: 320px; background: #fff; border: 1.5px solid var(--red-line); border-radius: 14px; padding: 13px; font-size: 14.5px; font-weight: 700; color: var(--red); cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .cancel:hover { background: var(--red-soft); }
+  .photo-hint { display: flex; align-items: center; gap: 7px; margin-top: 18px; font-size: 12px; color: var(--faint); }
 
   .success { position: absolute; inset: 0; background: var(--success); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; }
   .success .check { width: 86px; height: 86px; border-radius: 50%; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; animation: pop .4s ease; }
@@ -90,7 +101,7 @@
   .success .bye { font-size: 14px; opacity: .9; margin-top: 14px; }
   @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
-  .sheet { position: absolute; inset: auto 0 0 0; background: var(--surface); border-radius: 24px 24px 0 0; padding: 22px 22px 26px; box-shadow: 0 -10px 40px rgba(16,24,40,.20); animation: rise .22s ease; }
+  .sheet { position: absolute; inset: auto 0 0 0; background: var(--surface); border-radius: 22px 22px 0 0; padding: 22px 24px 26px; box-shadow: 0 -10px 40px rgba(16,24,40,.20); animation: rise .22s ease; }
   @keyframes rise { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
   .sheet h3 { font-size: 16px; margin-bottom: 4px; }
   .sheet .s { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
@@ -105,7 +116,7 @@
   .demo-helper .dh:hover { border-color: var(--brand); }
   .demo-note { text-align: center; font-size: 12px; color: var(--faint); margin: 10px 0 26px; }
 
-  /* dashboard / sheet / import */
+  /* ---- dashboard / sheet / import ---- */
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; box-shadow: var(--shadow-sm); }
   .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); font-weight: 600; margin-bottom: 14px; }
   .grid { display: grid; gap: 18px; }
@@ -133,7 +144,12 @@
   .dropzone b { color: var(--brand); }
   .dropzone .ext { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
   .dropzone .ext span { font-size: 12px; font-weight: 600; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
-  @media (max-width: 760px) { .cols-4, .cols-2 { grid-template-columns: 1fr; } }
+
+  @media (max-width: 640px) {
+    .kbody { grid-template-columns: 1fr; }
+    .left { border-right: none; border-bottom: 1px solid var(--line); }
+    .cols-4, .cols-2 { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -159,7 +175,7 @@
         <button class="dh" data-ec="00209"><b>00209</b> S. Chirwa — on errand</button>
         <button class="dh" data-ec="00551"><b>00551</b> R. Dube — arriving</button>
       </div>
-      <div class="demo-note">Tap an EC (or type it on the keypad) to see the contextual buttons.</div>
+      <div class="demo-note">Landscape-first, responsive to any device. Tap an EC (or type it) to see the contextual buttons.</div>
 
       <div class="kiosk-wrap">
         <div class="device">
@@ -168,32 +184,54 @@
             <div class="khead">
               <div class="brand"><span class="dot"></span> Clock In</div>
               <div class="school">Mbare High School</div>
+              <div class="spacer"></div>
               <span class="status on"><span class="pulse"></span>Online</span>
             </div>
 
-            <!-- ENTRY -->
-            <div class="kbody" id="entry">
-              <div class="clock tnum" id="clock">07:12</div>
-              <div class="date" id="date"></div>
-              <div class="prompt">Enter your EC number</div>
-              <div class="prompt-sub">The system recognises you — nothing else to type.</div>
-              <div class="ec-display tnum" id="ecd"></div>
-              <div class="err" id="err"></div>
-              <div class="keypad"><div class="keys" id="keys"></div></div>
-            </div>
+            <div class="kbody">
+              <!-- LEFT: entry / keypad -->
+              <div class="left">
+                <div class="clock tnum" id="clock">07:12</div>
+                <div class="date" id="date"></div>
+                <div class="prompt">Enter your EC number</div>
+                <div class="prompt-sub">The system recognises you — nothing else to type.</div>
+                <div class="ec-display tnum" id="ecd"></div>
+                <div class="err" id="err"></div>
+                <div class="keypad"><div class="keys" id="keys"></div></div>
+              </div>
 
-            <!-- IDENTIFIED / ACTION -->
-            <div class="kbody" id="action" style="display:none;">
-              <div class="avatar" id="av">PM</div>
-              <div class="who" id="who">P. Moyo</div>
-              <div class="pos" id="pos">Teacher · EC 00312</div>
-              <div class="statusline out" id="statusline"><span class="i"></span><span id="statusTxt">Not clocked in yet</span></div>
-              <button class="primary" id="primary">Clock in</button>
-              <button class="secondary" id="secondary" style="display:none;">Start errand</button>
-              <button class="notme" id="notme">Not me — go back</button>
-              <div class="photo-hint">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Photo taken automatically on punch
+              <!-- RIGHT: context / action -->
+              <div class="right" id="right">
+                <div id="idlePanel">
+                  <div class="idle-icon">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+                  </div>
+                  <div class="idle-h">Ready</div>
+                  <div class="idle-p">Enter your EC number to begin</div>
+                  <div class="tally">
+                    <div><div class="n" style="color:var(--success)">12</div><div class="l">in</div></div>
+                    <div><div class="n" style="color:var(--amber)">3</div><div class="l">late</div></div>
+                    <div><div class="n" style="color:var(--blue)">1</div><div class="l">errand</div></div>
+                    <div><div class="n" style="color:var(--muted)">2</div><div class="l">not in</div></div>
+                  </div>
+                </div>
+
+                <div id="actionPanel" style="display:none; width:100%;">
+                  <div class="avatar" id="av">PM</div>
+                  <div class="who" id="who">P. Moyo</div>
+                  <div class="pos" id="pos">Teacher · EC 00312</div>
+                  <div class="statusline out" id="statusline"><span class="i"></span><span id="statusTxt">Not clocked in yet</span></div>
+                  <button class="primary" id="primary">Clock in</button>
+                  <button class="secondary" id="secondary" style="display:none;">Start errand</button>
+                  <button class="cancel" id="cancel">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    That's not me
+                  </button>
+                  <div class="photo-hint">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    Photo taken automatically on punch
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -365,8 +403,8 @@
     // ---- kiosk state machine ----
     let ec = '';
     let current = null;
-    const entryView = document.getElementById('entry');
-    const actionView = document.getElementById('action');
+    const idlePanel = document.getElementById('idlePanel');
+    const actionPanel = document.getElementById('actionPanel');
     const success = document.getElementById('success');
     const errandSheet = document.getElementById('errandSheet');
     const primary = document.getElementById('primary');
@@ -374,8 +412,8 @@
 
     function reset() {
       ec = ''; current = null;
-      entryView.style.display = 'flex';
-      actionView.style.display = 'none';
+      idlePanel.style.display = 'block';
+      actionPanel.style.display = 'none';
       success.style.display = 'none';
       errandSheet.style.display = 'none';
       document.getElementById('err').textContent = '';
@@ -390,8 +428,8 @@
       const err = document.getElementById('err');
       if (!current) { err.textContent = 'EC not found — check with the office.'; return; }
       err.textContent = '';
-      entryView.style.display = 'none';
-      actionView.style.display = 'flex';
+      idlePanel.style.display = 'none';
+      actionPanel.style.display = 'block';
       document.getElementById('av').textContent = initials(current.name);
       document.getElementById('who').textContent = current.name;
       document.getElementById('pos').textContent = current.pos + ' · EC ' + ec;
@@ -438,7 +476,7 @@
     primary.addEventListener('click', () => {
       if (!current) return;
       const label = primary.textContent;
-      const bye = label === 'Clock out' || label === 'Clock out (end day)' ? 'See you tomorrow' : 'Have a good day';
+      const bye = (label === 'Clock out' || label === 'Clock out (end day)') ? 'See you tomorrow' : 'Have a good day';
       doPunch(label, bye);
     });
     secondary.addEventListener('click', () => {
@@ -458,7 +496,7 @@
         chips.appendChild(c);
       });
     });
-    document.getElementById('notme').addEventListener('click', reset);
+    document.getElementById('cancel').addEventListener('click', reset);
 
     reset();
   </script>
