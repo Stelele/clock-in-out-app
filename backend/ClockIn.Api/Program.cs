@@ -16,6 +16,15 @@ builder.Services.AddScoped<CorrectionCommandHandler>();
 builder.Services.AddScoped<StaffImportHandler>();
 builder.Services.AddScoped<ReadQueryHandler>();
 builder.Services.AddOpenApi();
+// Pilot-only: permissive CORS so the local kiosk/admin frontend can call the API.
+// Tighten to the deployed frontend origin(s) before production.
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy => policy
+        .AllowAnyOrigin()
+        .AllowAnyMethod()
+        .AllowAnyHeader());
+});
 builder.Services.AddAdminAuth(builder.Configuration);
 
 var app = builder.Build();
@@ -26,6 +35,7 @@ using (var scope = app.Services.CreateScope())
     db.Database.EnsureCreated();
 }
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
