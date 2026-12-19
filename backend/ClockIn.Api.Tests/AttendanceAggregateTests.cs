@@ -1,0 +1,286 @@
+using ClockIn.Api.Domain;
+using ClockIn.Api.Events;
+using Xunit;
+
+namespace ClockIn.Api.Tests;
+
+public class AttendanceAggregateTests
+{
+    private static readonly DateTimeOffset ClockInAt =
+        new(2026, 12, 19, 7, 10, 0, TimeSpan.FromHours(2));
+
+    private static readonly DateTimeOffset ErrandOutAt =
+        new(2026, 12, 19, 10, 0, 0, TimeSpan.FromHours(2));
+
+    private static readonly DateTimeOffset ErrandBackAt =
+        new(2026, 12, 19, 10, 25, 0, TimeSpan.FromHours(2));
+
+    private static readonly DateTimeOffset ClockOutAt =
+        new(2026, 12, 19, 16, 35, 0, TimeSpan.FromHours(2));
+
+    [Fact]
+    public void FromEvents_with_no_events_starts_out()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([]);
+
+        Assert.Equal(AttendanceState.Out, aggregate.State);
+        Assert.Null(aggregate.ClockedInAt);
+        Assert.Null(aggregate.ClockedOutAt);
+        Assert.Empty(aggregate.Errands);
+    }
+
+    [Fact]
+    public void Given_clocked_in_decide_clock_in_returns_error()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+            [new ClockedIn(ClockInAt, "photos/a.jpg", "kiosk-01")]);
+
+        var result = aggregate.Decide(new ClockInCommand(ClockInAt.AddMinutes(1)));
+
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(result.Error);
+        Assert.Empty(result.Events);
+    }
+
+    [Fact]
+    public void Decide_clock_in_from_out_returns_clocked_in_event()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([]);
+
+        var result = aggregate.Decide(new ClockInCommand(ClockInAt, "photos/a.jpg", "kiosk-01"));
+
+        Assert.True(result.IsSuccess);
+        var evt = Assert.IsType<ClockedIn>(Assert.Single(result.Events));
+        Assert.Equal(new ClockedIn(ClockInAt, "photos/a.jpg", "kiosk-01"), evt);
+    }
+
+    [Fact]
+    public void Decide_start_errand_from_out_is_rejected()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([]);
+
+        var result = aggregate.Decide(new StartErrandCommand("hospital", ErrandOutAt));
+
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(result.Error);
+        Assert.Empty(result.Events);
+    }
+
+    [Fact]
+    public void Decide_start_errand_from_in_returns_errand_started_event()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var result = aggregate.Decide(new StartErrandCommand("hospital", ErrandOutAt));
+
+        Assert.True(result.IsSuccess);
+        var evt = Assert.IsType<ErrandStarted>(Assert.Single(result.Events));
+        Assert.Equal(new ErrandStarted("hospital", ErrandOutAt), evt);
+    }
+
+    [Fact]
+    public void Decide_start_errand_while_already_on_errand_is_rejected()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ErrandStarted("hospital", ErrandOutAt),
+        ]);
+
+        var result = aggregate.Decide(new StartErrandCommand("school", ErrandOutAt.AddMinutes(1)));
+
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(result.Error);
+        Assert.Empty(result.Events);
+    }
+
+    [Fact]
+    public void Decide_end_errand_before_errand_started_is_rejected()
+    {
+        var outAggregate = AttendanceAggregate.FromEvents([]);
+        var inAggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var fromOut = outAggregate.Decide(new EndErrandCommand(ErrandBackAt));
+        var fromIn = inAggregate.Decide(new EndErrandCommand(ErrandBackAt));
+
+        Assert.False(fromOut.IsSuccess);
+        Assert.NotNull(fromOut.Error);
+        Assert.Empty(fromOut.Events);
+        Assert.False(fromIn.IsSuccess);
+        Assert.NotNull(fromIn.Error);
+        Assert.Empty(fromIn.Events);
+    }
+
+    [Fact]
+    public void Decide_end_errand_from_errand_returns_errand_ended_event()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ErrandStarted("hospital", ErrandOutAt),
+        ]);
+
+        var result = aggregate.Decide(new EndErrandCommand(ErrandBackAt));
+
+        Assert.True(result.IsSuccess);
+        var evt = Assert.IsType<ErrandEnded>(Assert.Single(result.Events));
+        Assert.Equal(new ErrandEnded(ErrandBackAt), evt);
+    }
+
+    [Fact]
+    public void Decide_clock_out_when_out_is_rejected()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([]);
+
+        var result = aggregate.Decide(new ClockOutCommand(ClockOutAt));
+
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(result.Error);
+        Assert.Empty(result.Events);
+    }
+
+    [Fact]
+    public void Decide_clock_out_from_in_returns_clocked_out_event()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var result = aggregate.Decide(new ClockOutCommand(ClockOutAt));
+
+        Assert.True(result.IsSuccess);
+        var evt = Assert.IsType<ClockedOut>(Assert.Single(result.Events));
+        Assert.Equal(new ClockedOut(ClockOutAt), evt);
+    }
+
+    [Fact]
+    public void Decide_clock_out_from_errand_returns_clocked_out_event()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ErrandStarted("hospital", ErrandOutAt),
+        ]);
+
+        var result = aggregate.Decide(new ClockOutCommand(ClockOutAt));
+
+        Assert.True(result.IsSuccess);
+        var evt = Assert.IsType<ClockedOut>(Assert.Single(result.Events));
+        Assert.Equal(new ClockedOut(ClockOutAt), evt);
+    }
+
+    [Fact]
+    public void Decide_correct_punch_returns_punch_corrected_event()
+    {
+        var targetEventId = Guid.CreateVersion7();
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ClockedOut(ClockOutAt),
+        ]);
+        var command = new CorrectPunchCommand(
+            targetEventId,
+            "clockout",
+            ClockOutAt.AddMinutes(-10),
+            "Forgot to clock out on time",
+            "head@school");
+
+        var result = aggregate.Decide(command);
+
+        Assert.True(result.IsSuccess);
+        var evt = Assert.IsType<PunchCorrected>(Assert.Single(result.Events));
+        Assert.Equal(
+            new PunchCorrected(
+                targetEventId,
+                "clockout",
+                ClockOutAt.AddMinutes(-10),
+                "Forgot to clock out on time",
+                "head@school"),
+            evt);
+    }
+
+    [Fact]
+    public void Full_day_in_errand_back_out_replays_to_out_with_correct_times()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([]);
+        var events = new List<object>();
+
+        void Apply(object command)
+        {
+            var decision = aggregate.Decide(command);
+            Assert.True(decision.IsSuccess);
+            events.AddRange(decision.Events);
+            aggregate = AttendanceAggregate.FromEvents(events);
+        }
+
+        Apply(new ClockInCommand(ClockInAt, "photos/a.jpg", "kiosk-01"));
+        Assert.Equal(AttendanceState.In, aggregate.State);
+
+        Apply(new StartErrandCommand("hospital", ErrandOutAt));
+        Assert.Equal(AttendanceState.Errand, aggregate.State);
+
+        Apply(new EndErrandCommand(ErrandBackAt));
+        Assert.Equal(AttendanceState.In, aggregate.State);
+
+        Apply(new ClockOutCommand(ClockOutAt));
+
+        Assert.Equal(AttendanceState.Out, aggregate.State);
+        Assert.Equal(ClockInAt, aggregate.ClockedInAt);
+        Assert.Equal(ClockOutAt, aggregate.ClockedOutAt);
+        var errand = Assert.Single(aggregate.Errands);
+        Assert.Equal("hospital", errand.Reason);
+        Assert.Equal(ErrandOutAt, errand.StartedAt);
+        Assert.Equal(ErrandBackAt, errand.EndedAt);
+
+        Assert.Collection(
+            events,
+            e => Assert.Equal(
+                new ClockedIn(ClockInAt, "photos/a.jpg", "kiosk-01"),
+                Assert.IsType<ClockedIn>(e)),
+            e => Assert.Equal(
+                new ErrandStarted("hospital", ErrandOutAt),
+                Assert.IsType<ErrandStarted>(e)),
+            e => Assert.Equal(
+                new ErrandEnded(ErrandBackAt),
+                Assert.IsType<ErrandEnded>(e)),
+            e => Assert.Equal(
+                new ClockedOut(ClockOutAt),
+                Assert.IsType<ClockedOut>(e)));
+    }
+
+    [Fact]
+    public void Replay_ignores_punch_corrections()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ClockedOut(ClockOutAt),
+            new PunchCorrected(
+                Guid.CreateVersion7(),
+                "clockout",
+                ClockOutAt.AddMinutes(-10),
+                "Corrected",
+                "head@school"),
+        ]);
+
+        Assert.Equal(AttendanceState.Out, aggregate.State);
+        Assert.Equal(ClockInAt, aggregate.ClockedInAt);
+        Assert.Equal(ClockOutAt, aggregate.ClockedOutAt);
+    }
+
+    [Fact]
+    public void Replay_rejects_errand_ended_before_errand_started()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            AttendanceAggregate.FromEvents([new ErrandEnded(ErrandBackAt)]));
+    }
+
+    [Fact]
+    public void Replay_rejects_clock_in_while_already_in()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            AttendanceAggregate.FromEvents(
+            [
+                new ClockedIn(ClockInAt, null, null),
+                new ClockedIn(ClockInAt.AddMinutes(1), null, null),
+            ]));
+    }
+}
