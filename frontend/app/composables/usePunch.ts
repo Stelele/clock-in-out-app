@@ -92,7 +92,11 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
   const notifyError = options.notifyError ?? ((): void => {})
   const notifyQueued = options.notifyQueued ?? ((): void => {})
   const resetDelayMs = options.resetDelayMs ?? DEFAULT_RESET_DELAY_MS
-  const offlineQueue = options.offlineQueue ?? useOfflineQueue()
+  const offlineQueue = options.offlineQueue ?? useOfflineQueue({
+    onRejected: (_command, message): void => {
+      notifyError(message)
+    },
+  })
   const capturePhoto = options.capturePhoto ?? usePhoto().capturePhoto
   offlineQueue.start()
 

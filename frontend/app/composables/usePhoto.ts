@@ -34,6 +34,49 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
   })
 }
 
+const acquireStream = (
+  mediaDevices: Pick<MediaDevices, 'getUserMedia'>,
+  timeoutMs: number,
+): Promise<MediaStream> => {
+  const request = mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+  return new Promise<MediaStream>((resolve, reject) => {
+    let settled = false
+    const timer = timeoutMs > 0
+      ? setTimeout(() => {
+          settled = true
+          reject(new Error('Camera request timed out'))
+        }, timeoutMs)
+      : null
+
+    request.then(
+      (stream) => {
+        if (settled) {
+          // Permission was granted after we timed out; release the camera immediately.
+          for (const track of stream.getTracks()) {
+            track.stop()
+          }
+          return
+        }
+        settled = true
+        if (timer !== null) {
+          clearTimeout(timer)
+        }
+        resolve(stream)
+      },
+      (error: unknown) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        if (timer !== null) {
+          clearTimeout(timer)
+        }
+        reject(error)
+      },
+    )
+  })
+}
+
 const waitForVideoReady = (video: HTMLVideoElement, timeoutMs: number): Promise<void> => {
   if (video.videoWidth > 0 && video.videoHeight > 0) {
     return Promise.resolve()
@@ -85,10 +128,7 @@ export const usePhoto = (options: UsePhotoOptions = {}): UsePhotoReturn => {
     let stream: MediaStream | null = null
     let video: HTMLVideoElement | null = null
     try {
-      stream = await withTimeout(
-        mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }),
-        timeoutMs,
-      )
+      stream = await acquireStream(mediaDevices, timeoutMs)
 
       video = createVideoElement()
       video.muted = true

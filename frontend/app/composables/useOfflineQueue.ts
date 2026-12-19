@@ -25,6 +25,20 @@ export interface PunchQueue {
 export interface UseOfflineQueueOptions {
   dbName?: string
   send?: (command: QueuedPunch) => Promise<void>
+  onRejected?: (command: QueuedPunch, message: string) => void
+}
+
+/** A definite business rejection from the server (e.g. 409/404/422). Retrying will not help. */
+export class PunchCommandRejectedError extends Error {
+  readonly status: number
+  readonly code?: string
+
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'PunchCommandRejectedError'
+    this.status = status
+    this.code = code
+  }
 }
 
 export interface UseOfflineQueueReturn extends PunchQueue {
@@ -54,7 +68,7 @@ export const buildPunchForm = (command: QueuedPunch): FormData => {
 }
 
 export const postPunchCommand = async (command: QueuedPunch): Promise<void> => {
-  await getApiClient().POST('/api/punches', {
+  const { data, error, response } = await getApiClient().POST('/api/punches', {
     body: {
       commandId: command.commandId,
       ecNumber: command.ecNumber,
@@ -64,6 +78,19 @@ export const postPunchCommand = async (command: QueuedPunch): Promise<void> => {
     },
     bodySerializer: () => buildPunchForm(command),
   })
+  if (error === undefined && data !== undefined) {
+    return
+  }
+
+  const status = response?.status ?? 0
+  const message = error?.message ?? `Punch sync failed (${status})`
+  // Only definite business rejections are terminal; a 5xx (or ambiguous response) must keep
+  // the queued record so it is retried once the server recovers.
+  const isBusinessRejection = status >= 400 && status < 500 && status !== 408 && status !== 429
+  if (isBusinessRejection) {
+    throw new PunchCommandRejectedError(message, status, error?.code)
+  }
+  throw new Error(message)
 }
 
 const requestToPromise = <T>(request: IDBRequest<T>): Promise<T> =>
@@ -97,9 +124,12 @@ const isOnline = (): boolean =>
 export const useOfflineQueue = (options: UseOfflineQueueOptions = {}): UseOfflineQueueReturn => {
   const dbName = options.dbName ?? DEFAULT_DB_NAME
   const send = options.send ?? postPunchCommand
+  const onRejected = options.onRejected ?? ((command: QueuedPunch, message: string): void => {
+    console.warn(`Dropped queued punch ${command.commandId}: ${message}`)
+  })
 
   let dbPromise: Promise<IDBDatabase | null> | null = null
-  let flushing: Promise<void> | null = null
+  let flushChain: Promise<void> = Promise.resolve()
   let started = false
   let countRequest = 0
   const pendingCount = ref(0)
@@ -166,6 +196,11 @@ export const useOfflineQueue = (options: UseOfflineQueueOptions = {}): UseOfflin
     })
 
     await refreshCount()
+    if (added && isOnline()) {
+      // The browser may think it is online while the server is temporarily down; kick off a
+      // best-effort flush so the newly queued punch still syncs without waiting for an online event.
+      void flush().catch(() => {})
+    }
     return added
   }
 
@@ -178,45 +213,60 @@ export const useOfflineQueue = (options: UseOfflineQueueOptions = {}): UseOfflin
       transaction.onabort = () => reject(transaction.error ?? new Error('Offline queue delete aborted'))
     })
 
-  const flush = async (): Promise<void> => {
-    if (!isOnline()) {
-      await refreshCount()
+  const notifyRejected = (command: QueuedPunch, message: string): void => {
+    try {
+      onRejected(command, message)
+    } catch {
+      // A reporting failure must not stop the rest of the outbox from being processed.
+    }
+  }
+
+  const flushOnce = async (): Promise<void> => {
+    const db = await getDb()
+    if (db === null) {
       return
     }
-    if (flushing !== null) {
-      await flushing
-      return
-    }
+    const transaction = db.transaction(STORE_NAME, 'readonly')
+    const request = transaction.objectStore(STORE_NAME).getAll() as IDBRequest<StoredPunch[]>
+    const records = await requestToPromise(request)
 
-    flushing = (async (): Promise<void> => {
-      const db = await getDb()
-      if (db === null) {
-        return
-      }
-      const transaction = db.transaction(STORE_NAME, 'readonly')
-      const request = transaction.objectStore(STORE_NAME).getAll() as IDBRequest<StoredPunch[]>
-      const records = await requestToPromise(request)
-
-      for (const record of records) {
-        const { seq, ...command } = record
-        try {
-          await send(command)
-        } catch {
-          // Network failed again; keep this item and everything after it for the next flush.
+    for (const record of records) {
+      const { seq, ...command } = record
+      let discard = false
+      try {
+        await send(command)
+        discard = true
+      } catch (error) {
+        if (error instanceof PunchCommandRejectedError) {
+          // Definite business rejection: drop it but surface the reason; continue with the next.
+          notifyRejected(command, error.message)
+          discard = true
+        } else {
+          // Network/5xx failed again; keep this item and everything after it for the next flush.
           break
         }
-        if (typeof seq === 'number') {
-          await deleteRecord(db, seq)
-        }
       }
-    })()
-
-    try {
-      await flushing
-      await refreshCount()
-    } finally {
-      flushing = null
+      if (discard && typeof seq === 'number') {
+        await deleteRecord(db, seq)
+      }
     }
+  }
+
+  const flush = (): Promise<void> => {
+    if (!isOnline()) {
+      return refreshCount()
+    }
+    // Serialize flushes in a chain so a pass requested while another is in flight (e.g. an item
+    // enqueued mid-flush) runs afterwards and picks up the newly queued items.
+    const pass = flushChain.then(async (): Promise<void> => {
+      if (!isOnline()) {
+        return
+      }
+      await flushOnce()
+      await refreshCount()
+    })
+    flushChain = pass.catch(() => {})
+    return pass
   }
 
   const handleOnline = (): void => {

@@ -102,4 +102,33 @@ describe('usePhoto', () => {
     await expect(photo.capturePhoto()).resolves.toBeNull()
     expect(stop).toHaveBeenCalledTimes(1)
   })
+
+  it('stops a late-resolved stream after the camera request times out', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolveStream: (stream: MediaStream) => void = () => {}
+      const pending = new Promise<MediaStream>((resolve) => {
+        resolveStream = resolve
+      })
+      const stop = vi.fn()
+      const stream = { getTracks: () => [{ stop }] } as unknown as MediaStream
+      const photo = usePhoto({
+        mediaDevices: { getUserMedia: vi.fn().mockReturnValue(pending) } as unknown as MediaDevices,
+        timeoutMs: 50,
+      })
+
+      const capture = photo.capturePhoto()
+      vi.advanceTimersByTime(50)
+      await expect(capture).resolves.toBeNull()
+      expect(stop).not.toHaveBeenCalled()
+
+      resolveStream(stream)
+      for (let i = 0; i < 5; i += 1) {
+        await Promise.resolve()
+      }
+      expect(stop).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

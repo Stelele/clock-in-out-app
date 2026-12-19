@@ -220,4 +220,111 @@ describe('useOfflineQueue', () => {
     expect(form.get('Photo')).toBeInstanceOf(Blob)
     expect((form.get('Photo') as Blob).size).toBe(photo.size)
   })
+
+  it('keeps the record when replay gets a 5xx response and retries it later', async () => {
+    stubEnv(false)
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'server_error', message: 'Database unavailable' },
+      response: new Response(null, { status: 503 }),
+    })
+    const queue = useOfflineQueue({ dbName: dbName() })
+    await queue.enqueue(commandAt(1))
+    stubEnv(true)
+    await queue.flush()
+
+    expect(postMock).toHaveBeenCalledTimes(1)
+    expect(queue.pendingCount.value).toBe(1)
+
+    postMock.mockResolvedValueOnce({
+      data: { punchId: '01900000-0000-7000-8000-000000000099', status: 'In' },
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    })
+    await queue.flush()
+
+    expect(postMock).toHaveBeenCalledTimes(2)
+    expect(queue.pendingCount.value).toBe(0)
+    const ids = postMock.mock.calls.map(
+      call => (call[1] as { body: { commandId: string } }).body.commandId,
+    )
+    expect(ids).toEqual([commandAt(1).commandId, commandAt(1).commandId])
+  })
+
+  it('drops a definite business rejection but reports it and continues with the next item', async () => {
+    stubEnv(false)
+    const onRejected = vi.fn()
+    const queue = useOfflineQueue({ dbName: dbName(), onRejected })
+    await queue.enqueue(commandAt(1))
+    await queue.enqueue(commandAt(2))
+    stubEnv(true)
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'invalid_transition', message: 'Already clocked out.' },
+      response: new Response(null, { status: 409 }),
+    })
+    postMock.mockResolvedValueOnce({
+      data: { punchId: '01900000-0000-7000-8000-000000000099', status: 'In' },
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    })
+
+    await queue.flush()
+
+    expect(postMock).toHaveBeenCalledTimes(2)
+    expect(onRejected).toHaveBeenCalledTimes(1)
+    expect(onRejected).toHaveBeenCalledWith(
+      expect.objectContaining({ commandId: commandAt(1).commandId }),
+      'Already clocked out.',
+    )
+    expect(queue.pendingCount.value).toBe(0)
+  })
+
+  it('flushes automatically after enqueue when the browser is online', async () => {
+    stubEnv(true)
+    const send = vi.fn().mockResolvedValue(undefined)
+    const queue = useOfflineQueue({ dbName: dbName(), send })
+
+    await queue.enqueue(commandAt(1))
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(queue.pendingCount.value).toBe(0)
+    })
+    expect((send.mock.calls[0]?.[0] as QueuedPunch).commandId).toBe(commandAt(1).commandId)
+  })
+
+  it('processes items enqueued during an in-flight flush in a later pass', async () => {
+    stubEnv(false)
+    let releaseFirst = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const send = vi.fn()
+    send.mockImplementationOnce(async () => {
+      await gate
+    })
+    send.mockImplementation(async () => {})
+    const queue = useOfflineQueue({ dbName: dbName(), send })
+    await queue.enqueue(commandAt(1))
+    stubEnv(true)
+
+    const firstFlush = queue.flush()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+
+    const enqueueDuringFlush = queue.enqueue(commandAt(2))
+    const secondFlush = queue.flush()
+    await enqueueDuringFlush
+    releaseFirst()
+    await Promise.all([firstFlush, secondFlush])
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(queue.pendingCount.value).toBe(0)
+    })
+    expect(send.mock.calls.map(call => (call[0] as QueuedPunch).commandId)).toEqual([
+      commandAt(1).commandId,
+      commandAt(2).commandId,
+    ])
+  })
 })
