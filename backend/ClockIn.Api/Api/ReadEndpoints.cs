@@ -43,7 +43,8 @@ public sealed record StaffDto(
 public sealed record StaffLookupResponse(
     string EcNumber,
     string Name,
-    string Position);
+    string Position,
+    string Status);
 
 public sealed record ReadError(string Code, string Message);
 
@@ -145,9 +146,21 @@ public sealed class ReadQueryHandler(AppDbContext db)
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.EcNumber == normalized && s.IsActive, ct);
 
-        return staff is null
-            ? null
-            : new StaffLookupResponse(staff.EcNumber, staff.Name, staff.Position);
+        if (staff is null)
+        {
+            return null;
+        }
+
+        var date = DateOnly.FromDateTime(DateTime.Now);
+        var board = await db.TodayBoard
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.EcNumber == normalized && b.Date == date, ct);
+
+        return new StaffLookupResponse(
+            staff.EcNumber,
+            staff.Name,
+            staff.Position,
+            ToKioskStatus(board));
     }
 
     public static bool TryParseDate(string? raw, out DateOnly date)
@@ -184,6 +197,24 @@ public sealed class ReadQueryHandler(AppDbContext db)
             .Where(r => r.Date == date)
             .ToListAsync(ct);
         return rows.ToDictionary(r => r.EcNumber);
+    }
+
+    private static string ToKioskStatus(TodayBoardRow? board)
+    {
+        if (board is null)
+        {
+            return "out";
+        }
+
+        return board.Status switch
+        {
+            AttendanceState.Out => "out",
+            AttendanceState.In => "in",
+            AttendanceState.Errand => "errand",
+            AttendanceState.Done => "done",
+            _ => throw new InvalidOperationException(
+                $"Unsupported attendance state '{board.Status}'."),
+        };
     }
 
     private static string ToDisplayStatus(TodayBoardRow? board)

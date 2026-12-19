@@ -1,2 +1,50 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+@theme {
+  --color-kiosk-bg: #f4f6f8;
+  --color-kiosk-surface: #ffffff;
+  --color-kiosk-ink: #0f172a;
+  --color-kiosk-muted: #64748b;
+  --color-kiosk-faint: #94a3b8;
+  --color-kiosk-line: #e6e9ef;
+  --color-kiosk-key: #f2f4f7;
+  --color-kiosk-neutral-soft: #eef0f3;
+  --color-kiosk-brand: #0f766e;
+  --color-kiosk-brand-soft: #e7f2f1;
+  --color-kiosk-success: #059669;
+  --color-kiosk-success-soft: #e6f6ef;
+  --color-kiosk-amber: #b45309;
+  --color-kiosk-amber-bright: #ea8c12;
+  --color-kiosk-red: #dc2626;
+  --color-kiosk-red-soft: #fdecec;
+  --color-kiosk-red-line: #f2c8c8;
+  --color-kiosk-blue: #2563eb;
+  --color-kiosk-blue-soft: #eaf0fd;
+  --color-kiosk-device: #0b0f16;
+
+  --animate-kiosk-pop: kiosk-pop 0.4s ease;
+  --animate-kiosk-rise: kiosk-rise 0.22s ease;
+
+  @keyframes kiosk-pop {
+    0% {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+
+  @keyframes kiosk-rise {
+    from {
+      transform: translateY(30px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}

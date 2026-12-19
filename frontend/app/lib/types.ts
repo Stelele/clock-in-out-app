@@ -697,6 +697,7 @@ export interface components {
             ecNumber: string;
             name: string;
             position: string;
+            status: string;
         };
     };
     responses: never;

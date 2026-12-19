@@ -287,7 +287,7 @@ public class AuthTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<StaffLookupDto>();
         Assert.NotNull(body);
-        Assert.Equal(new StaffLookupDto("00312", "P. Moyo", "Teacher"), body);
+        Assert.Equal(new StaffLookupDto("00312", "P. Moyo", "Teacher", "out"), body);
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public class AuthTests : IDisposable
 
     private sealed record ConfirmResponseDto(int Imported);
 
-    private sealed record StaffLookupDto(string EcNumber, string Name, string Position);
+    private sealed record StaffLookupDto(string EcNumber, string Name, string Position, string Status);
 
     private sealed class AuthApiFactory(
         string dbPath,

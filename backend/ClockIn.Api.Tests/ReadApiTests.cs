@@ -334,6 +334,56 @@ public class ReadApiTests : IDisposable
             });
     }
 
+    [Fact]
+    public async Task Staff_lookup_includes_todays_status_and_defaults_to_out()
+    {
+        using var client = _factory.CreateClient();
+        var today = Today;
+        var yesterday = today.AddDays(-1);
+
+        await SeedStaffAsync("00001", "A. Out", "Teacher");
+        await SeedStaffAsync("00002", "B. In", "Teacher");
+        await SeedStaffAsync("00003", "C. Errand", "Teacher");
+        await SeedStaffAsync("00004", "D. Done", "Teacher");
+        await SeedStaffAsync("00005", "E. Never", "Teacher");
+
+        // Yesterday's punches must not leak into today's kiosk status.
+        await SeedAttendanceAsync(
+            "00001",
+            yesterday,
+            new ClockedIn(At(yesterday, 7, 0), null, "kiosk-01"));
+        await SeedAttendanceAsync(
+            "00002",
+            today,
+            new ClockedIn(At(today, 7, 0), null, "kiosk-01"));
+        await SeedAttendanceAsync(
+            "00003",
+            today,
+            new ClockedIn(At(today, 7, 0), null, "kiosk-01"),
+            new ErrandStarted("school", At(today, 10, 0)));
+        await SeedAttendanceAsync(
+            "00004",
+            today,
+            new ClockedIn(At(today, 7, 0), null, "kiosk-01"),
+            new ClockedOut(At(today, 16, 0)));
+
+        foreach (var (ecNumber, expectedStatus) in new[]
+                 {
+                     ("00001", "out"),
+                     ("00002", "in"),
+                     ("00003", "errand"),
+                     ("00004", "done"),
+                     ("00005", "out"),
+                 })
+        {
+            var response = await client.GetAsync($"/api/staff/lookup?ec={ecNumber}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<StaffLookupDto>();
+            Assert.NotNull(body);
+            Assert.Equal(expectedStatus, body!.Status);
+        }
+    }
+
     private async Task SeedStaffAsync(
         string ecNumber,
         string name,
@@ -431,6 +481,12 @@ public class ReadApiTests : IDisposable
         string Name,
         string Position,
         bool Active);
+
+    private sealed record StaffLookupDto(
+        string EcNumber,
+        string Name,
+        string Position,
+        string Status);
 
     private sealed class ReadApiFactory(string dbPath) : WebApplicationFactory<global::Program>
     {
