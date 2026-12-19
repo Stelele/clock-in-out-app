@@ -251,7 +251,9 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
 
       if (punchError !== undefined || data === undefined) {
         notifyError(punchError?.message ?? UNREACHABLE_MESSAGE)
-        state.value = 'recognised'
+        // The rejection may mean our status is stale (e.g. punched on another device),
+        // so refresh from the server before offering another action.
+        await resolveEc(staff.ecNumber)
         return
       }
 
@@ -272,7 +274,8 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
         return
       }
       notifyError(UNREACHABLE_MESSAGE)
-      state.value = 'recognised'
+      // Server is unreachable; drop the possibly stale recognition and return to idle.
+      cancel()
     }
   }
 

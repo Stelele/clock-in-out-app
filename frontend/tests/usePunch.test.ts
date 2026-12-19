@@ -179,7 +179,7 @@ describe('usePunch', () => {
     expect(form.get('Reason')).toBe('Hospital')
   })
 
-  it('notifies and returns to recognised when the server is unreachable', async () => {
+  it('notifies and resets to idle when the server is unreachable on punch', async () => {
     const notifyError = vi.fn()
     getMock.mockResolvedValueOnce(lookupResult())
     postMock.mockRejectedValueOnce(new TypeError('fetch failed'))
@@ -188,14 +188,46 @@ describe('usePunch', () => {
     await typeDigits(punch, '00312')
     await punch.punch('clockin')
 
-    expect(punch.state.value).toBe('recognised')
+    expect(punch.state.value).toBe('idle')
+    expect(punch.ec.value).toBe('')
+    expect(punch.current.value).toBeNull()
     expect(punch.success.value).toBeNull()
+    expect(getMock).toHaveBeenCalledTimes(1)
     expect(notifyError).toHaveBeenCalledWith("Couldn't reach the server — try again")
   })
 
-  it('surfaces a rejected transition and returns to recognised', async () => {
+  it('refreshes the teacher status after a rejected transition', async () => {
     const notifyError = vi.fn()
-    getMock.mockResolvedValueOnce(lookupResult({ status: 'in' }))
+    getMock
+      .mockResolvedValueOnce(lookupResult({ status: 'in' }))
+      .mockResolvedValueOnce(lookupResult({ status: 'done' }))
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'invalid_transition', message: 'Already clocked out.' },
+      response: new Response(null, { status: 409 }),
+    })
+
+    const punch = usePunch({ notifyError })
+    await typeDigits(punch, '00312')
+    expect(punch.current.value?.status).toBe('in')
+
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('recognised')
+    expect(punch.current.value?.status).toBe('done')
+    expect(punch.success.value).toBeNull()
+    expect(getMock).toHaveBeenCalledTimes(2)
+    expect(getMock).toHaveBeenLastCalledWith('/api/staff/lookup', {
+      params: { query: { ec: '00312' } },
+    })
+    expect(notifyError).toHaveBeenCalledWith('Already clocked out.')
+  })
+
+  it('clears the stale recognition when the post-rejection refresh fails', async () => {
+    const notifyError = vi.fn()
+    getMock
+      .mockResolvedValueOnce(lookupResult({ status: 'in' }))
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
     postMock.mockResolvedValueOnce({
       data: undefined,
       error: { code: 'invalid_transition', message: 'Already clocked out.' },
@@ -206,7 +238,8 @@ describe('usePunch', () => {
     await typeDigits(punch, '00312')
     await punch.punch('clockin')
 
-    expect(punch.state.value).toBe('recognised')
-    expect(notifyError).toHaveBeenCalledWith('Already clocked out.')
+    expect(punch.state.value).toBe('error')
+    expect(punch.current.value).toBeNull()
+    expect(punch.error.value).toBe("Couldn't reach the server — try again")
   })
 })
