@@ -1,4 +1,3 @@
-using System.Globalization;
 using ClockIn.Api.Data;
 using ClockIn.Api.Domain;
 using ClockIn.Api.Events;
@@ -6,12 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ClockIn.Api.Projections;
 
+// Ratified interface:
+// - Apply(string streamId, object e) is for attendance events (staff/date identity lives in the stream id).
+// - Apply(object e) is for self-contained staff/school events.
 public sealed class Projectors(AppDbContext db)
 {
-    private const int StatsWindowWorkDays = 30;
-    private const string StaffStreamPrefix = "staff-";
-    private const string AttendanceStreamPrefix = "attendance-";
-    private const string DateFormat = "yyyy-MM-dd";
+    private const int StatsWindowRecordedDays = 30;
 
     public void Apply(object e) => ApplyCore(streamId: null, e);
 
@@ -32,34 +31,34 @@ public sealed class Projectors(AppDbContext db)
                 break;
 
             case StaffDeactivated:
-                ApplyStaffDeactivated(ParseStaffEcNumber(streamId));
+                ApplyStaffDeactivated(ParseStaffStreamId(streamId).EcNumber);
                 break;
 
             case ClockedIn clockedIn:
             {
-                var (ecNumber, date) = ParseAttendanceStream(streamId);
-                ApplyClockedIn(ecNumber, date, clockedIn);
+                var attendance = ParseAttendanceStreamId(streamId);
+                ApplyClockedIn(attendance.EcNumber, attendance.Date, clockedIn);
                 break;
             }
 
             case ErrandStarted errandStarted:
             {
-                var (ecNumber, date) = ParseAttendanceStream(streamId);
-                ApplyErrandStarted(ecNumber, date, errandStarted);
+                var attendance = ParseAttendanceStreamId(streamId);
+                ApplyErrandStarted(attendance.EcNumber, attendance.Date, errandStarted);
                 break;
             }
 
             case ErrandEnded errandEnded:
             {
-                var (ecNumber, date) = ParseAttendanceStream(streamId);
-                ApplyErrandEnded(ecNumber, date, errandEnded);
+                var attendance = ParseAttendanceStreamId(streamId);
+                ApplyErrandEnded(attendance.EcNumber, attendance.Date, errandEnded);
                 break;
             }
 
             case ClockedOut clockedOut:
             {
-                var (ecNumber, date) = ParseAttendanceStream(streamId);
-                ApplyClockedOut(ecNumber, date, clockedOut);
+                var attendance = ParseAttendanceStreamId(streamId);
+                ApplyClockedOut(attendance.EcNumber, attendance.Date, clockedOut);
                 break;
             }
 
@@ -72,8 +71,8 @@ public sealed class Projectors(AppDbContext db)
                 break;
 
             case PunchCorrected:
-                // Punch corrections are not projected yet; Task 7 recomputes the affected day/flags here.
-                break;
+                throw new NotSupportedException(
+                    "Projecting PunchCorrected is not implemented yet; Task 7 adds correction projections.");
 
             default:
                 throw new ArgumentException(
@@ -81,6 +80,7 @@ public sealed class Projectors(AppDbContext db)
                     nameof(e));
         }
 
+        // One save per Apply: every mutation from this projector call commits as a single unit.
         db.SaveChanges();
     }
 
@@ -131,7 +131,6 @@ public sealed class Projectors(AppDbContext db)
         board.ErrandEndedAt = null;
         board.ClockedOutAt = null;
 
-        db.SaveChanges();
         RecomputeStaffStats(ecNumber);
     }
 
@@ -206,19 +205,46 @@ public sealed class Projectors(AppDbContext db)
             };
     }
 
-    // Stats window = the staff member's last 30 recorded attendance days (TodayBoard rows with a clock-in).
+    // "Last 30 workdays" = the staff member's last 30 recorded attendance days (days present in
+    // the ledger); simpler and matches intent.
     private void RecomputeStaffStats(string ecNumber)
     {
-        var rows = db.TodayBoard
+        // Merge pending change-tracker rows with persisted rows so a single SaveChanges at the
+        // end of Apply persists both the board row and its recalculated stats atomically.
+        var byDate = new Dictionary<DateOnly, TodayBoardRow>();
+
+        foreach (var entry in db.ChangeTracker.Entries<TodayBoardRow>())
+        {
+            if (entry.State == EntityState.Deleted)
+            {
+                continue;
+            }
+
+            var row = entry.Entity;
+            if (row.EcNumber == ecNumber && row.ClockedInAt is not null)
+            {
+                byDate[row.Date] = row;
+            }
+        }
+
+        var persisted = db.TodayBoard
+            .AsNoTracking()
             .Where(r => r.EcNumber == ecNumber && r.ClockedInAt != null)
+            .ToList();
+        foreach (var row in persisted)
+        {
+            byDate.TryAdd(row.Date, row);
+        }
+
+        var window = byDate.Values
             .OrderByDescending(r => r.Date)
-            .Take(StatsWindowWorkDays)
+            .Take(StatsWindowRecordedDays)
             .ToList();
 
         long totalTicks = 0;
         var daysCounted = 0;
         var lateCount = 0;
-        foreach (var row in rows)
+        foreach (var row in window)
         {
             if (row.ClockedInAt is not { } clockedInAt)
             {
@@ -251,64 +277,41 @@ public sealed class Projectors(AppDbContext db)
         stats.DaysCounted = daysCounted;
     }
 
-    private static string ParseStaffEcNumber(string? streamId)
+    private static StaffStreamId ParseStaffStreamId(string? streamId)
     {
-        if (streamId is null || !streamId.StartsWith(StaffStreamPrefix, StringComparison.Ordinal))
+        if (streamId is null)
         {
             throw new ArgumentException(
-                $"StaffDeactivated requires a stream id in the form '{StaffStreamPrefix}{{ecNumber}}'.",
+                "StaffDeactivated requires a stream id; call Apply(streamId, e).",
                 nameof(streamId));
         }
 
-        var ecNumber = streamId[StaffStreamPrefix.Length..];
-        if (string.IsNullOrWhiteSpace(ecNumber))
+        try
         {
-            throw new ArgumentException(
-                $"Staff stream id '{streamId}' is missing an EC number.",
-                nameof(streamId));
+            return StaffStreamId.Parse(streamId);
         }
-
-        return ecNumber;
+        catch (FormatException ex)
+        {
+            throw new ArgumentException(ex.Message, nameof(streamId), ex);
+        }
     }
 
-    private static (string EcNumber, DateOnly Date) ParseAttendanceStream(string? streamId)
+    private static AttendanceStreamId ParseAttendanceStreamId(string? streamId)
     {
-        if (streamId is null || !streamId.StartsWith(AttendanceStreamPrefix, StringComparison.Ordinal))
+        if (streamId is null)
         {
             throw new ArgumentException(
-                $"Attendance events require a stream id in the form '{AttendanceStreamPrefix}{{ecNumber}}-{{yyyy-MM-dd}}'.",
+                "Attendance events require a stream id; call Apply(streamId, e).",
                 nameof(streamId));
         }
 
-        var remainder = streamId[AttendanceStreamPrefix.Length..];
-        if (remainder.Length <= 11 || remainder[^11] != '-')
+        try
         {
-            throw new ArgumentException(
-                $"Attendance stream id '{streamId}' must end with '-yyyy-MM-dd'.",
-                nameof(streamId));
+            return AttendanceStreamId.Parse(streamId);
         }
-
-        var datePart = remainder[^10..];
-        if (!DateOnly.TryParseExact(
-                datePart,
-                DateFormat,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out var date))
+        catch (FormatException ex)
         {
-            throw new ArgumentException(
-                $"Attendance stream id '{streamId}' has an invalid date '{datePart}'.",
-                nameof(streamId));
+            throw new ArgumentException(ex.Message, nameof(streamId), ex);
         }
-
-        var ecNumber = remainder[..^11];
-        if (string.IsNullOrWhiteSpace(ecNumber))
-        {
-            throw new ArgumentException(
-                $"Attendance stream id '{streamId}' is missing an EC number.",
-                nameof(streamId));
-        }
-
-        return (ecNumber, date);
     }
 }

@@ -440,4 +440,68 @@ public class ProjectorTests
         Assert.Equal(date, row.Date);
         Assert.Equal("holiday", row.Kind);
     }
+
+    [Fact]
+    public void Project_punch_corrected_throws_not_supported()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        var corrected = new PunchCorrected(
+            Guid.CreateVersion7(),
+            "clockin",
+            ClockInAt,
+            "Forgot to clock in",
+            "head@school");
+
+        Assert.Throws<NotSupportedException>(() =>
+            projectors.Apply("attendance-00312-2026-12-19", corrected));
+        Assert.Throws<NotSupportedException>(() => projectors.Apply(corrected));
+        Assert.Empty(test.Db.TodayBoard.AsNoTracking().ToList());
+    }
+
+    [Fact]
+    public void Project_clocked_in_saves_board_and_stats_in_a_single_save_changes_call()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        var saveCount = 0;
+        test.Db.SavedChanges += (_, _) => saveCount++;
+
+        projectors.Apply("attendance-00312-2026-12-19", new ClockedIn(ClockInAt, null, null));
+
+        Assert.Equal(1, saveCount);
+        Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Single(test.Db.StaffStats.AsNoTracking().ToList());
+        Assert.False(test.Db.ChangeTracker.HasChanges());
+    }
+
+    // ---------- StreamId value objects ----------
+
+    [Fact]
+    public void StreamId_formats_and_parses_staff_and_attendance_streams()
+    {
+        var staff = new StaffStreamId("00312");
+        var attendance = new AttendanceStreamId("00312", new DateOnly(2026, 12, 19));
+
+        Assert.Equal("staff-00312", staff.Value);
+        Assert.Equal("attendance-00312-2026-12-19", attendance.Value);
+
+        var parsedStaff = Assert.IsType<StaffStreamId>(StreamId.Parse("staff-00312"));
+        Assert.Equal("00312", parsedStaff.EcNumber);
+
+        var parsedAttendance = Assert.IsType<AttendanceStreamId>(
+            StreamId.Parse("attendance-00312-2026-12-19"));
+        Assert.Equal("00312", parsedAttendance.EcNumber);
+        Assert.Equal(new DateOnly(2026, 12, 19), parsedAttendance.Date);
+    }
+
+    [Fact]
+    public void StreamId_rejects_malformed_values()
+    {
+        Assert.False(StaffStreamId.TryParse("staff-", out _));
+        Assert.False(AttendanceStreamId.TryParse("attendance-00312-2026-13-40", out _));
+        Assert.False(AttendanceStreamId.TryParse("attendance--2026-12-19", out _));
+        Assert.Throws<FormatException>(() => StreamId.Parse("unknown-1"));
+        Assert.Throws<FormatException>(() => AttendanceStreamId.Parse("attendance-00312"));
+    }
 }
