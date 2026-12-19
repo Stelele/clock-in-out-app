@@ -16,6 +16,10 @@ public static class PunchEndpoints
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
+            .Produces<PunchResponse>(StatusCodes.Status200OK)
+            .Produces<PunchError>(StatusCodes.Status400BadRequest)
+            .Produces<PunchError>(StatusCodes.Status404NotFound)
+            .Produces<PunchError>(StatusCodes.Status409Conflict)
             .DisableAntiforgery()
             .AllowAnonymous();
 

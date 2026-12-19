@@ -24,6 +24,11 @@ public sealed class ConfirmImportRequest
     public List<ConfirmImportRow>? Rows { get; set; }
 }
 
+public sealed class StaffImportUploadRequest
+{
+    public IFormFile? File { get; set; }
+}
+
 public sealed record ConfirmImportResponse(int Imported, IReadOnlyList<StaffImportRow> Rows);
 
 public sealed record ImportError(string Code, string Message);
@@ -243,6 +248,11 @@ public static class ImportEndpoints
                     ? Results.Ok(outcome.Rows)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
+            .Accepts<StaffImportUploadRequest>("multipart/form-data")
+            .Produces<IReadOnlyList<StaffImportRow>>(StatusCodes.Status200OK)
+            .Produces<ImportError>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ImportError>(StatusCodes.Status413PayloadTooLarge)
             .DisableAntiforgery()
             .RequireAuthorization(AuthPolicies.Admin);
 
@@ -256,6 +266,10 @@ public static class ImportEndpoints
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
+            .Produces<ConfirmImportResponse>(StatusCodes.Status200OK)
+            .Produces<ImportError>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ImportError>(StatusCodes.Status409Conflict)
             .RequireAuthorization(AuthPolicies.Admin);
 
         return app;

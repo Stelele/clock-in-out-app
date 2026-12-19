@@ -1,0 +1,29 @@
+{
+  "name": "clock-in-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "generate:api": "openapi-typescript \"${API_URL:-http://localhost:5080}/openapi/v1.json\" -o app/lib/types.ts"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.3",
+    "@vite-pwa/nuxt": "^2.0.5",
+    "nuxt": "^4.7.1",
+    "openapi-fetch": "^0.17.0",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.4.3"
+  }
+}

@@ -27,6 +27,8 @@ public static class AuthEndpoints
                         new AuthError("invalid_credentials", "Invalid username or password."),
                         statusCode: 401);
             })
+            .Produces<LoginResponse>(StatusCodes.Status200OK)
+            .Produces<AuthError>(StatusCodes.Status401Unauthorized)
             .AllowAnonymous();
 
         return app;

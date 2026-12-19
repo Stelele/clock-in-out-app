@@ -15,6 +15,7 @@ builder.Services.AddScoped<PunchCommandHandler>();
 builder.Services.AddScoped<CorrectionCommandHandler>();
 builder.Services.AddScoped<StaffImportHandler>();
 builder.Services.AddScoped<ReadQueryHandler>();
+builder.Services.AddOpenApi();
 builder.Services.AddAdminAuth(builder.Configuration);
 
 var app = builder.Build();
@@ -28,7 +29,11 @@ using (var scope = app.Services.CreateScope())
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapOpenApi();
+
+app.MapGet("/health", () => Results.Ok(new HealthResponse("ok")))
+    .Produces<HealthResponse>(StatusCodes.Status200OK);
+
 app.MapAuthEndpoints();
 app.MapPunchEndpoints();
 app.MapCorrectionEndpoints();
@@ -36,5 +41,7 @@ app.MapImportEndpoints();
 app.MapReadEndpoints();
 
 app.Run();
+
+public sealed record HealthResponse(string Status);
 
 public partial class Program;

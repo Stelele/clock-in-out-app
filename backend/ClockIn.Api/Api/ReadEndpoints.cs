@@ -213,6 +213,8 @@ public static class ReadEndpoints
                 ReadQueryHandler handler,
                 CancellationToken ct) =>
                 Results.Ok(await handler.GetDashboardTodayAsync(ct)))
+            .Produces<DashboardTodayResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
             .RequireAuthorization(AuthPolicies.Admin);
 
         app.MapGet("/api/sheet", async (
@@ -229,12 +231,17 @@ public static class ReadEndpoints
 
                 return Results.Ok(await handler.GetSheetAsync(parsedDate, ct));
             })
+            .Produces<IReadOnlyList<SheetRow>>(StatusCodes.Status200OK)
+            .Produces<ReadError>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
             .RequireAuthorization(AuthPolicies.Admin);
 
         app.MapGet("/api/staff", async (
                 ReadQueryHandler handler,
                 CancellationToken ct) =>
                 Results.Ok(await handler.GetStaffAsync(ct)))
+            .Produces<IReadOnlyList<StaffDto>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
             .RequireAuthorization(AuthPolicies.Admin);
 
         app.MapGet("/api/staff/lookup", async (
@@ -256,6 +263,9 @@ public static class ReadEndpoints
                         new ReadError("unknown_ec", $"Unknown EC number '{ec.Trim()}'."),
                         statusCode: 404);
             })
+            .Produces<StaffLookupResponse>(StatusCodes.Status200OK)
+            .Produces<ReadError>(StatusCodes.Status400BadRequest)
+            .Produces<ReadError>(StatusCodes.Status404NotFound)
             .AllowAnonymous();
 
         return app;

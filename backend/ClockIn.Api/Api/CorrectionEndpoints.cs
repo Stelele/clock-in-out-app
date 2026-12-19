@@ -204,6 +204,11 @@ public static class CorrectionEndpoints
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
+            .Produces<CorrectionResponse>(StatusCodes.Status200OK)
+            .Produces<CorrectionError>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<CorrectionError>(StatusCodes.Status404NotFound)
+            .Produces<CorrectionError>(StatusCodes.Status409Conflict)
             .RequireAuthorization(AuthPolicies.Admin);
 
         return app;
