@@ -15,6 +15,8 @@ public sealed class ConfirmImportRow
     public string? EcNumber { get; set; }
     public string? Name { get; set; }
     public string? Position { get; set; }
+    public string? Status { get; set; }
+    public string? Warning { get; set; }
 }
 
 public sealed class ConfirmImportRequest
@@ -57,6 +59,8 @@ public sealed class StaffImportHandler(
 {
     private const string ImportActor = "import";
 
+    public const long MaxImportBytes = 5 * 1024 * 1024;
+
     public async Task<ImportPreviewOutcome> PreviewAsync(IFormFile? file, CancellationToken ct)
     {
         if (file is null || string.IsNullOrWhiteSpace(file.FileName))
@@ -67,6 +71,23 @@ public sealed class StaffImportHandler(
                 "A .csv or .xlsx file is required.");
         }
 
+        if (!StaffImportParser.IsSupportedFileName(file.FileName))
+        {
+            var extension = Path.GetExtension(file.FileName);
+            return ImportPreviewOutcome.Rejected(
+                400,
+                "unsupported_file_type",
+                $"Unsupported file type '{extension}'. Upload a .csv or .xlsx file.");
+        }
+
+        if (file.Length > MaxImportBytes)
+        {
+            return ImportPreviewOutcome.Rejected(
+                413,
+                "file_too_large",
+                $"The file is too large. Maximum size is {MaxImportBytes} bytes.");
+        }
+
         await using var content = new MemoryStream();
         await file.CopyToAsync(content, ct);
         content.Position = 0;
@@ -74,7 +95,7 @@ public sealed class StaffImportHandler(
         var existingEcNumbers = await LoadExistingEcNumbersAsync(ct);
         try
         {
-            var rows = StaffImportParser.Parse(file.FileName ?? "", content, existingEcNumbers);
+            var rows = StaffImportParser.Parse(file.FileName, content, existingEcNumbers);
             return ImportPreviewOutcome.Success(rows);
         }
         catch (UnsupportedImportFileException ex)
@@ -100,11 +121,20 @@ public sealed class StaffImportHandler(
         }
 
         var existingEcNumbers = await LoadExistingEcNumbersAsync(ct);
-        var inputs = request.Rows.Select((row, index) => new StaffImportInput(
-            row.Row is > 0 ? row.Row.Value : index + 1,
-            row.EcNumber,
-            row.Name,
-            row.Position));
+        var inputs = request.Rows.Select((row, index) =>
+        {
+            var needsReview = string.Equals(
+                    row.Status,
+                    StaffImportParser.StatusNeedsReview,
+                    StringComparison.OrdinalIgnoreCase)
+                || !string.IsNullOrWhiteSpace(row.Warning);
+            return new StaffImportInput(
+                row.Row is > 0 ? row.Row.Value : index + 1,
+                row.EcNumber,
+                row.Name,
+                row.Position,
+                needsReview);
+        });
         var classified = StaffImportParser.ClassifyRows(inputs, existingEcNumbers);
         var readyRows = classified
             .Where(row => row.Status == StaffImportParser.StatusReady)

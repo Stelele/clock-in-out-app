@@ -350,7 +350,8 @@ public class ImportTests : IDisposable
                 Assert.Equal("00418", row.EcNumber);
                 Assert.Equal("N. Numeric", row.Name);
                 Assert.Equal("Clerk", row.Position);
-                Assert.Equal("duplicate", row.Status);
+                Assert.Equal("needs-review", row.Status);
+                Assert.False(string.IsNullOrWhiteSpace(row.Warning));
             });
 
         var confirm = await ConfirmAsync(
@@ -370,6 +371,71 @@ public class ImportTests : IDisposable
         Assert.Equal(
             ["00312", "00418"],
             await db.StaffList.OrderBy(s => s.EcNumber).Select(s => s.EcNumber).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Xlsx_plain_numeric_ec_cell_is_flagged_needs_review_and_never_registered()
+    {
+        using var client = _factory.CreateClient();
+        await SeedStaffAsync("00418", "T. Ncube", "Teacher", SeededCommandId);
+
+        var xlsx = BuildXlsx(worksheet =>
+        {
+            worksheet.Cell(1, 1).Value = "EC number";
+            worksheet.Cell(1, 2).Value = "Name";
+            worksheet.Cell(1, 3).Value = "Position";
+
+            // Plain General-format number: Excel stores 00418 as 418, losing the leading zero.
+            worksheet.Cell(2, 1).Value = 418;
+            worksheet.Cell(2, 2).Value = "T. Ncube";
+            worksheet.Cell(2, 3).Value = "Teacher";
+        });
+
+        var response = await UploadAsync(
+            client,
+            "staff.xlsx",
+            xlsx,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var rows = await response.Content.ReadFromJsonAsync<List<ImportRowDto>>();
+        Assert.NotNull(rows);
+        var row = Assert.Single(rows!);
+        Assert.Equal(2, row.Row);
+        Assert.Equal("418", row.EcNumber);
+        Assert.Equal("needs-review", row.Status);
+        Assert.False(string.IsNullOrWhiteSpace(row.Warning));
+
+        // Posting the preview rows verbatim to confirm must not register the flagged row.
+        var confirm = await client.PostAsJsonAsync("/api/staff/import/confirm", new { rows });
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        var confirmBody = await confirm.Content.ReadFromJsonAsync<ConfirmResponseDto>();
+        Assert.NotNull(confirmBody);
+        Assert.Equal(0, confirmBody!.Imported);
+        var confirmedRow = Assert.Single(confirmBody.Rows!);
+        Assert.Equal("needs-review", confirmedRow.Status);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(
+            ["00418"],
+            await db.StaffList.OrderBy(s => s.EcNumber).Select(s => s.EcNumber).ToListAsync());
+        Assert.Equal(1, await db.Events.CountAsync());
+    }
+
+    [Fact]
+    public async Task Upload_rejects_oversized_file_and_unsupported_extension_before_reading_content()
+    {
+        using var client = _factory.CreateClient();
+        var oversized = new byte[6 * 1024 * 1024];
+
+        var bigCsv = await UploadAsync(client, "staff.csv", oversized, "text/csv");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, bigCsv.StatusCode);
+        Assert.Equal("file_too_large", await ReadErrorCodeAsync(bigCsv));
+
+        var bigUnsupported = await UploadAsync(client, "staff.txt", oversized, "text/plain");
+        Assert.Equal(HttpStatusCode.BadRequest, bigUnsupported.StatusCode);
+        Assert.Equal("unsupported_file_type", await ReadErrorCodeAsync(bigUnsupported));
     }
 
     [Fact]
@@ -465,7 +531,8 @@ public class ImportTests : IDisposable
         string? EcNumber,
         string? Name,
         string? Position,
-        string Status);
+        string Status,
+        string? Warning = null);
 
     private sealed record ConfirmRowDto(
         int Row,

@@ -9,13 +9,15 @@ public sealed record StaffImportRow(
     string? EcNumber,
     string? Name,
     string? Position,
-    string Status);
+    string Status,
+    string? Warning = null);
 
 public sealed record StaffImportInput(
     int Row,
     string? EcNumber,
     string? Name,
-    string? Position);
+    string? Position,
+    bool EcNumeric = false);
 
 public sealed class UnsupportedImportFileException(string message) : Exception(message);
 
@@ -27,10 +29,27 @@ public static class StaffImportParser
     public const string StatusReady = "ready";
     public const string StatusDuplicate = "duplicate";
     public const string StatusMissingColumns = "missing-columns";
+    public const string StatusNeedsReview = "needs-review";
 
-    private sealed record GridRow(int RowNumber, IReadOnlyList<string> Cells);
+    public const string NumericEcWarning =
+        "EC number was read from a numeric cell; leading zeros may be lost. Format the EC column as text and re-upload.";
+
+    private sealed record GridCell(string Text, bool IsNumeric);
+
+    private sealed record GridRow(int RowNumber, IReadOnlyList<GridCell> Cells);
 
     private sealed record HeaderColumns(int? Ec, int? Name, int? Position);
+
+    public static bool IsSupportedFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        return extension is ".csv" or ".xlsx";
+    }
 
     public static IReadOnlyList<StaffImportRow> Parse(
         string fileName,
@@ -92,17 +111,22 @@ public static class StaffImportParser
             var records = new List<GridRow>();
             foreach (var row in worksheet.RowsUsed())
             {
-                var cells = new List<string>(lastColumn);
+                var cells = new List<GridCell>(lastColumn);
                 for (var column = 1; column <= lastColumn; column++)
                 {
                     var cell = row.Cell(column);
-                    cells.Add(
-                        cell.Value.IsBlank
-                            ? ""
-                            : cell.GetFormattedString(CultureInfo.InvariantCulture));
+                    var isBlank = cell.Value.IsBlank;
+                    var text = isBlank
+                        ? ""
+                        : cell.GetFormattedString(CultureInfo.InvariantCulture);
+                    var isNumeric = !isBlank
+                        && cell.Value.IsNumber
+                        && text.Length > 0
+                        && text.All(char.IsDigit);
+                    cells.Add(new GridCell(text, isNumeric));
                 }
 
-                if (cells.Any(value => !string.IsNullOrWhiteSpace(value)))
+                if (cells.Any(cell => !string.IsNullOrWhiteSpace(cell.Text)))
                 {
                     records.Add(new GridRow(row.RowNumber(), cells));
                 }
@@ -138,9 +162,15 @@ public static class StaffImportParser
             var position = TrimOrNull(row.Position);
 
             string status;
+            string? warning = null;
             if (ecNumber is null || name is null || position is null)
             {
                 status = StatusMissingColumns;
+            }
+            else if (row.EcNumeric)
+            {
+                status = StatusNeedsReview;
+                warning = NumericEcWarning;
             }
             else if (!taken.Add(ecNumber))
             {
@@ -151,7 +181,7 @@ public static class StaffImportParser
                 status = StatusReady;
             }
 
-            result.Add(new StaffImportRow(row.Row, ecNumber, name, position, status));
+            result.Add(new StaffImportRow(row.Row, ecNumber, name, position, status, warning));
         }
 
         return result;
@@ -171,17 +201,19 @@ public static class StaffImportParser
         for (var i = 1; i < records.Count; i++)
         {
             var record = records[i];
+            var ec = CellAt(record.Cells, headers.Ec);
             candidates.Add(new StaffImportInput(
                 record.RowNumber,
-                ValueAt(record.Cells, headers.Ec),
+                TrimOrNull(ec?.Text),
                 ValueAt(record.Cells, headers.Name),
-                ValueAt(record.Cells, headers.Position)));
+                ValueAt(record.Cells, headers.Position),
+                ec?.IsNumeric == true));
         }
 
         return ClassifyRows(candidates, existingEcNumbers);
     }
 
-    private static HeaderColumns MapHeaders(IReadOnlyList<string> cells)
+    private static HeaderColumns MapHeaders(IReadOnlyList<GridCell> cells)
     {
         int? ec = null;
         int? name = null;
@@ -189,7 +221,7 @@ public static class StaffImportParser
 
         for (var index = 0; index < cells.Count; index++)
         {
-            var key = NormalizeHeader(cells[index]);
+            var key = NormalizeHeader(cells[index].Text);
             if (key.Length == 0)
             {
                 continue;
@@ -231,14 +263,20 @@ public static class StaffImportParser
         return builder.ToString();
     }
 
-    private static string? ValueAt(IReadOnlyList<string> cells, int? index)
+    private static GridCell? CellAt(IReadOnlyList<GridCell> cells, int? index)
     {
         if (index is null || index.Value >= cells.Count)
         {
             return null;
         }
 
-        return TrimOrNull(cells[index.Value]);
+        return cells[index.Value];
+    }
+
+    private static string? ValueAt(IReadOnlyList<GridCell> cells, int? index)
+    {
+        var cell = CellAt(cells, index);
+        return cell is null ? null : TrimOrNull(cell.Text);
     }
 
     private static string? TrimOrNull(string? value)
@@ -259,7 +297,7 @@ public static class StaffImportParser
             text = text[1..];
         }
 
-        var record = new List<string>();
+        var record = new List<GridCell>();
         var field = new StringBuilder();
         var inQuotes = false;
         var fieldWasQuoted = false;
@@ -268,7 +306,7 @@ public static class StaffImportParser
 
         void EndField()
         {
-            record.Add(field.ToString());
+            record.Add(new GridCell(field.ToString(), IsNumeric: false));
             field.Clear();
             fieldWasQuoted = false;
         }
@@ -277,12 +315,12 @@ public static class StaffImportParser
         {
             EndField();
             rowNumber++;
-            if (record.Any(cell => !string.IsNullOrWhiteSpace(cell)))
+            if (record.Any(cell => !string.IsNullOrWhiteSpace(cell.Text)))
             {
                 records.Add(new GridRow(rowNumber, record));
             }
 
-            record = new List<string>();
+            record = new List<GridCell>();
         }
 
         while (index < text.Length)
