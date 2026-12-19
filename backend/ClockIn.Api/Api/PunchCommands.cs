@@ -139,10 +139,10 @@ public sealed class PunchCommandHandler(
                 savedPhotoPath = await SavePhotoAsync(request.Photo!, photoKey, ct);
             }
 
-            IReadOnlyList<StoredEvent> appended;
+            AppendResult appendResult;
             try
             {
-                appended = await eventStore.AppendAsync(
+                appendResult = await eventStore.AppendAsync(
                     streamName,
                     expectedVersion,
                     serialized,
@@ -160,32 +160,53 @@ public sealed class PunchCommandHandler(
                 return PunchOutcome.Rejected(409, "concurrency", ex.Message);
             }
 
-            var wasConcurrentReplay = stored.Any(e => e.Id == appended[0].Id);
-            if (!wasConcurrentReplay)
+            if (appendResult.IsReplay)
             {
-                for (var i = 0; i < appended.Count; i++)
-                {
-                    projectors.Apply(streamName, decision.Events[i]);
-                }
+                await transaction.CommitAsync(ct);
+                DeletePhoto(savedPhotoPath);
+                savedPhotoPath = null;
+
+                var winnerEvent = appendResult.Events[0];
+                var winnerState = await StateAfterEventAsync(streamName, winnerEvent.Id, ct);
+                return PunchOutcome.Success(winnerEvent.Id, winnerState);
+            }
+
+            for (var i = 0; i < appendResult.Events.Count; i++)
+            {
+                projectors.Apply(streamName, decision.Events[i]);
             }
 
             await transaction.CommitAsync(ct);
 
-            if (wasConcurrentReplay)
-            {
-                DeletePhoto(savedPhotoPath);
-                savedPhotoPath = null;
-            }
-
             var resultingState = AttendanceAggregate.FromEvents(
                 existingEvents.Concat(decision.Events)).State;
-            return PunchOutcome.Success(appended[0].Id, resultingState.ToString());
+            return PunchOutcome.Success(appendResult.Events[0].Id, resultingState.ToString());
         }
         catch
         {
             DeletePhoto(savedPhotoPath);
             throw;
         }
+    }
+
+    private async Task<string> StateAfterEventAsync(
+        string streamName,
+        Guid eventId,
+        CancellationToken ct)
+    {
+        var stream = await eventStore.ReadStreamAsync(streamName, ct);
+        var events = new List<object>();
+        foreach (var storedEvent in stream)
+        {
+            events.Add(EventSerializer.Deserialize(storedEvent.Type, storedEvent.Payload));
+            if (storedEvent.Id == eventId)
+            {
+                return AttendanceAggregate.FromEvents(events).State.ToString();
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Event '{eventId}' was not found in stream '{streamName}'.");
     }
 
     private string GetUploadsDirectory()

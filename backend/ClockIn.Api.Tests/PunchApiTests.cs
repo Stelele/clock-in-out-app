@@ -118,6 +118,42 @@ public class PunchApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Replay_with_different_payload_returns_winner_and_does_not_store_loser_photo()
+    {
+        using var client = _factory.CreateClient();
+        var commandId = Guid.CreateVersion7();
+        var winnerPhoto = new byte[] { 1, 2, 3 };
+        var loserPhoto = new byte[] { 9, 9, 9 };
+
+        var first = await PostPunchAsync(
+            client, commandId, "00312", "clockin", ClockInAt,
+            deviceId: "kiosk-01", photo: winnerPhoto);
+        var second = await PostPunchAsync(
+            client, commandId, "00312", "clockin", ClockInAt.AddMinutes(5),
+            deviceId: "kiosk-02", photo: loserPhoto);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var firstBody = await ReadBodyAsync(first);
+        var secondBody = await ReadBodyAsync(second);
+        Assert.Equal(firstBody.PunchId, secondBody.PunchId);
+        Assert.Equal(firstBody.Status, secondBody.Status);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Events.SingleAsync();
+        Assert.Equal(firstBody.PunchId, stored.Id);
+        var clockedIn = Assert.IsType<ClockedIn>(
+            EventSerializer.Deserialize(stored.Type, stored.Payload));
+        Assert.Equal("kiosk-01", clockedIn.DeviceId);
+        Assert.Equal(ClockInAt, clockedIn.OccurredAt);
+
+        var files = Directory.GetFiles(_uploadsDir);
+        var photo = Assert.Single(files);
+        Assert.Equal(winnerPhoto, await File.ReadAllBytesAsync(photo));
+    }
+
+    [Fact]
     public async Task Clockin_twice_for_same_ec_returns_409_and_appends_no_second_event()
     {
         using var client = _factory.CreateClient();

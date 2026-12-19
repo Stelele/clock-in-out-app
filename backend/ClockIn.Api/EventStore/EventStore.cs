@@ -9,7 +9,7 @@ public sealed class EventStore(AppDbContext db)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task<IReadOnlyList<StoredEvent>> AppendAsync(
+    public async Task<AppendResult> AppendAsync(
         string streamId,
         long expectedVersion,
         IReadOnlyList<(string Type, string Payload)> events,
@@ -31,7 +31,7 @@ public sealed class EventStore(AppDbContext db)
         var replay = FindByCommandId(existing, commandId);
         if (replay.Count > 0)
         {
-            return replay;
+            return new AppendResult(AppendStatus.Replay, replay);
         }
 
         var head = existing.Count == 0 ? 0 : existing[^1].Version;
@@ -71,7 +71,7 @@ public sealed class EventStore(AppDbContext db)
                 await transaction.CommitAsync(ct);
             }
 
-            return newEvents;
+            return new AppendResult(AppendStatus.Stored, newEvents);
         }
         catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
         {
@@ -86,7 +86,7 @@ public sealed class EventStore(AppDbContext db)
             var replayAfterConflict = FindByCommandId(afterConflict, commandId);
             if (replayAfterConflict.Count > 0)
             {
-                return replayAfterConflict;
+                return new AppendResult(AppendStatus.Replay, replayAfterConflict);
             }
 
             throw new ConcurrencyException(

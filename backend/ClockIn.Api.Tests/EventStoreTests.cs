@@ -49,15 +49,18 @@ public class EventStoreTests
             deviceId: "kiosk-01",
             ct: CancellationToken.None);
 
-        Assert.Equal(2, stored.Count);
-        Assert.Equal([1L, 2L], stored.Select(e => e.Version));
-        Assert.All(stored, e => Assert.NotEqual(Guid.Empty, e.Id));
-        Assert.Equal(2, stored.Select(e => e.Id).Distinct().Count());
-        Assert.All(stored, e => Assert.Equal(7, e.Id.Version));
-        Assert.All(stored, e => Assert.NotEqual(default, e.ReceivedAt));
-        Assert.Equal("ClockedIn", stored[0].Type);
-        Assert.Equal("{\"photoKey\":null}", stored[0].Payload);
-        Assert.Contains("commandId", stored[0].Metadata);
+        Assert.Equal(AppendStatus.Stored, stored.Status);
+        Assert.False(stored.IsReplay);
+        var storedEvents = stored.Events;
+        Assert.Equal(2, storedEvents.Count);
+        Assert.Equal([1L, 2L], storedEvents.Select(e => e.Version));
+        Assert.All(storedEvents, e => Assert.NotEqual(Guid.Empty, e.Id));
+        Assert.Equal(2, storedEvents.Select(e => e.Id).Distinct().Count());
+        Assert.All(storedEvents, e => Assert.Equal(7, e.Id.Version));
+        Assert.All(storedEvents, e => Assert.NotEqual(default, e.ReceivedAt));
+        Assert.Equal("ClockedIn", storedEvents[0].Type);
+        Assert.Equal("{\"photoKey\":null}", storedEvents[0].Payload);
+        Assert.Contains("commandId", storedEvents[0].Metadata);
 
         Assert.Equal(2, await db.Events.CountAsync());
     }
@@ -79,10 +82,51 @@ public class EventStoreTests
         var second = await store.AppendAsync(
             streamId, 0, events, commandId, OccurredAt, "kiosk", "kiosk-01", CancellationToken.None);
 
-        var firstEvent = Assert.Single(first);
-        var secondEvent = Assert.Single(second);
+        Assert.Equal(AppendStatus.Stored, first.Status);
+        Assert.Equal(AppendStatus.Replay, second.Status);
+        Assert.True(second.IsReplay);
+
+        var firstEvent = Assert.Single(first.Events);
+        var secondEvent = Assert.Single(second.Events);
         Assert.Equal(firstEvent.Id, secondEvent.Id);
         Assert.Equal(firstEvent.Version, secondEvent.Version);
+        Assert.Equal(1, await db.Events.CountAsync());
+    }
+
+    [Fact]
+    public async Task Append_duplicate_command_id_reports_replay_without_storing()
+    {
+        var (store, db, connection) = CreateStore();
+        await using var _ = connection;
+        await using var __ = db;
+
+        var streamId = "attendance-staff-1-2026-12-19";
+        var commandId = Guid.CreateVersion7();
+
+        var stored = await store.AppendAsync(
+            streamId,
+            expectedVersion: 0,
+            [("ClockedIn", "{}")],
+            commandId,
+            OccurredAt,
+            "kiosk",
+            "kiosk-01",
+            CancellationToken.None);
+        var replayed = await store.AppendAsync(
+            streamId,
+            expectedVersion: 0,
+            [("ClockedIn", "{\"different\":true}")],
+            commandId,
+            OccurredAt,
+            "kiosk",
+            "kiosk-01",
+            CancellationToken.None);
+
+        Assert.False(stored.IsReplay);
+        Assert.True(replayed.IsReplay);
+        Assert.Equal(AppendStatus.Replay, replayed.Status);
+        Assert.Equal(Assert.Single(stored.Events).Id, Assert.Single(replayed.Events).Id);
+        Assert.Equal("{}", Assert.Single(replayed.Events).Payload);
         Assert.Equal(1, await db.Events.CountAsync());
     }
 
