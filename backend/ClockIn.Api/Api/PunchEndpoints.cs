@@ -16,7 +16,8 @@ public static class PunchEndpoints
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .AllowAnonymous();
 
         return app;
     }

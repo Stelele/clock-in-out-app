@@ -243,7 +243,8 @@ public static class ImportEndpoints
                     ? Results.Ok(outcome.Rows)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .RequireAuthorization(AuthPolicies.Admin);
 
         app.MapPost("/api/staff/import/confirm", async (
                 [FromBody] ConfirmImportRequest? request,
@@ -254,7 +255,8 @@ public static class ImportEndpoints
                 return outcome.Response is not null
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
-            });
+            })
+            .RequireAuthorization(AuthPolicies.Admin);
 
         return app;
     }

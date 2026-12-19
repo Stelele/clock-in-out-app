@@ -52,6 +52,7 @@ public class ReadApiTests : IDisposable
     public async Task Dashboard_today_returns_counts_and_staff_for_today_only()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var today = Today;
         var yesterday = today.AddDays(-1);
 
@@ -160,6 +161,7 @@ public class ReadApiTests : IDisposable
     public async Task Dashboard_today_returns_zero_counts_when_no_staff_or_punches()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
 
         var response = await client.GetAsync("/api/dashboard/today");
 
@@ -177,6 +179,7 @@ public class ReadApiTests : IDisposable
     public async Task Sheet_returns_register_rows_for_requested_date_and_defaults_to_today()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var today = Today;
         var yesterday = today.AddDays(-1);
 
@@ -283,6 +286,7 @@ public class ReadApiTests : IDisposable
     public async Task Sheet_rejects_invalid_date_with_400()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
 
         var response = await client.GetAsync("/api/sheet?date=not-a-date");
 
@@ -295,6 +299,7 @@ public class ReadApiTests : IDisposable
     public async Task Staff_returns_all_staff_with_active_flag_ordered_by_ec_number()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         await SeedStaffAsync("00418", "T. Ncube", "Teacher");
         await SeedStaffAsync("00197", "L. Banda", "Teacher");
         await SeedStaffAsync("00999", "A. Inactive", "HOD — Science", active: false);

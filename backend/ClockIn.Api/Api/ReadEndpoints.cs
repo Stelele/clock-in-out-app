@@ -40,6 +40,11 @@ public sealed record StaffDto(
     string Position,
     bool Active);
 
+public sealed record StaffLookupResponse(
+    string EcNumber,
+    string Name,
+    string Position);
+
 public sealed record ReadError(string Code, string Message);
 
 public sealed class ReadQueryHandler(AppDbContext db)
@@ -131,6 +136,20 @@ public sealed class ReadQueryHandler(AppDbContext db)
             .ToList();
     }
 
+    public async Task<StaffLookupResponse?> LookupStaffAsync(
+        string ecNumber,
+        CancellationToken ct)
+    {
+        var normalized = ecNumber.Trim();
+        var staff = await db.StaffList
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.EcNumber == normalized && s.IsActive, ct);
+
+        return staff is null
+            ? null
+            : new StaffLookupResponse(staff.EcNumber, staff.Name, staff.Position);
+    }
+
     public static bool TryParseDate(string? raw, out DateOnly date)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -191,29 +210,53 @@ public static class ReadEndpoints
     public static IEndpointRouteBuilder MapReadEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/dashboard/today", async (
-            ReadQueryHandler handler,
-            CancellationToken ct) =>
-            Results.Ok(await handler.GetDashboardTodayAsync(ct)));
+                ReadQueryHandler handler,
+                CancellationToken ct) =>
+                Results.Ok(await handler.GetDashboardTodayAsync(ct)))
+            .RequireAuthorization(AuthPolicies.Admin);
 
         app.MapGet("/api/sheet", async (
-            string? date,
-            ReadQueryHandler handler,
-            CancellationToken ct) =>
-        {
-            if (!ReadQueryHandler.TryParseDate(date, out var parsedDate))
+                string? date,
+                ReadQueryHandler handler,
+                CancellationToken ct) =>
             {
-                return Results.Json(
-                    new ReadError("invalid_date", "Date must be in yyyy-MM-dd format."),
-                    statusCode: 400);
-            }
+                if (!ReadQueryHandler.TryParseDate(date, out var parsedDate))
+                {
+                    return Results.Json(
+                        new ReadError("invalid_date", "Date must be in yyyy-MM-dd format."),
+                        statusCode: 400);
+                }
 
-            return Results.Ok(await handler.GetSheetAsync(parsedDate, ct));
-        });
+                return Results.Ok(await handler.GetSheetAsync(parsedDate, ct));
+            })
+            .RequireAuthorization(AuthPolicies.Admin);
 
         app.MapGet("/api/staff", async (
-            ReadQueryHandler handler,
-            CancellationToken ct) =>
-            Results.Ok(await handler.GetStaffAsync(ct)));
+                ReadQueryHandler handler,
+                CancellationToken ct) =>
+                Results.Ok(await handler.GetStaffAsync(ct)))
+            .RequireAuthorization(AuthPolicies.Admin);
+
+        app.MapGet("/api/staff/lookup", async (
+                string? ec,
+                ReadQueryHandler handler,
+                CancellationToken ct) =>
+            {
+                if (string.IsNullOrWhiteSpace(ec))
+                {
+                    return Results.Json(
+                        new ReadError("invalid_ec_number", "EcNumber is required."),
+                        statusCode: 400);
+                }
+
+                var staff = await handler.LookupStaffAsync(ec, ct);
+                return staff is not null
+                    ? Results.Ok(staff)
+                    : Results.Json(
+                        new ReadError("unknown_ec", $"Unknown EC number '{ec.Trim()}'."),
+                        statusCode: 404);
+            })
+            .AllowAnonymous();
 
         return app;
     }

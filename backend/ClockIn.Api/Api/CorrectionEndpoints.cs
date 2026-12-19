@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using ClockIn.Api.Data;
 using ClockIn.Api.Domain;
 using ClockIn.Api.EventStore;
@@ -19,7 +20,6 @@ public sealed class CorrectionRequest
     public string Kind { get; set; } = "";
     public DateTimeOffset IntendedTime { get; set; }
     public string? Reason { get; set; }
-    public string? CorrectedBy { get; set; }
 }
 
 public sealed record CorrectionResponse(Guid CorrectionId, string Status);
@@ -43,9 +43,10 @@ public sealed class CorrectionCommandHandler(
     EventStoreService eventStore,
     Projectors projectors)
 {
-    private const string DefaultCorrectedBy = "admin";
-
-    public async Task<CorrectionOutcome> HandleAsync(CorrectionRequest request, CancellationToken ct)
+    public async Task<CorrectionOutcome> HandleAsync(
+        CorrectionRequest request,
+        string correctedBy,
+        CancellationToken ct)
     {
         var ecNumber = request.EcNumber?.Trim();
         if (string.IsNullOrEmpty(ecNumber))
@@ -116,10 +117,6 @@ public sealed class CorrectionCommandHandler(
                 "unknown_target_event",
                 $"Target event '{targetEventId}' is not in stream '{streamName}'.");
         }
-
-        var correctedBy = string.IsNullOrWhiteSpace(request.CorrectedBy)
-            ? DefaultCorrectedBy
-            : request.CorrectedBy.Trim();
 
         var aggregate = AttendanceAggregate.FromEvents(existingEvents);
         var decision = aggregate.Decide(new CorrectPunchCommand(
@@ -192,14 +189,22 @@ public static class CorrectionEndpoints
     {
         app.MapPost("/api/corrections", async (
                 [FromBody] CorrectionRequest request,
+                ClaimsPrincipal user,
                 CorrectionCommandHandler handler,
                 CancellationToken ct) =>
             {
-                var outcome = await handler.HandleAsync(request, ct);
+                var correctedBy = user.Identity?.Name;
+                if (string.IsNullOrWhiteSpace(correctedBy))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var outcome = await handler.HandleAsync(request, correctedBy, ct);
                 return outcome.Response is not null
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
-            });
+            })
+            .RequireAuthorization(AuthPolicies.Admin);
 
         return app;
     }

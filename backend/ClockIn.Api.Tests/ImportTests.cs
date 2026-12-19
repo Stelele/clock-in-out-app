@@ -53,6 +53,7 @@ public class ImportTests : IDisposable
     public async Task Csv_preview_flags_duplicate_and_missing_column_rows_without_persisting()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         await SeedStaffAsync("00312", "P. Moyo", "Teacher", SeededCommandId);
 
         const string csv = """
@@ -117,6 +118,7 @@ public class ImportTests : IDisposable
     public async Task Csv_confirm_registers_only_ready_rows_and_never_imports_flagged_rows()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         await SeedStaffAsync("00312", "P. Moyo", "Teacher", SeededCommandId);
 
         const string csv = """
@@ -173,6 +175,7 @@ public class ImportTests : IDisposable
     public async Task Confirm_rolls_back_every_row_when_one_ready_row_fails()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -208,6 +211,7 @@ public class ImportTests : IDisposable
     public async Task Csv_accepts_lenient_headers_reordered_columns_quotes_and_bom()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var csv = "\uFEFFName,EcNumber,Position\r\n"
             + "\"Moyo, P.\",00312,Teacher\r\n"
             + "\"Ncube \"\"T\"\"\",00418,HOD\r\n";
@@ -241,6 +245,7 @@ public class ImportTests : IDisposable
     public async Task Csv_short_header_and_row_without_ec_are_flagged_missing_columns()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         const string csv = """
             EC,Position
             00312,Teacher
@@ -276,6 +281,7 @@ public class ImportTests : IDisposable
     public async Task Xlsx_preview_parses_first_worksheet_rows_and_flags_duplicates()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         await SeedStaffAsync("00312", "P. Moyo", "Teacher", SeededCommandId);
 
         var xlsx = BuildXlsx(worksheet =>
@@ -377,6 +383,7 @@ public class ImportTests : IDisposable
     public async Task Xlsx_plain_numeric_ec_cell_is_flagged_needs_review_and_never_registered()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         await SeedStaffAsync("00418", "T. Ncube", "Teacher", SeededCommandId);
 
         var xlsx = BuildXlsx(worksheet =>
@@ -427,6 +434,7 @@ public class ImportTests : IDisposable
     public async Task Upload_rejects_oversized_file_and_unsupported_extension_before_reading_content()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var oversized = new byte[6 * 1024 * 1024];
 
         var bigCsv = await UploadAsync(client, "staff.csv", oversized, "text/csv");
@@ -442,6 +450,7 @@ public class ImportTests : IDisposable
     public async Task Upload_rejects_missing_file_unsupported_extension_and_corrupt_xlsx()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
 
         using (var emptyForm = new MultipartFormDataContent())
         {

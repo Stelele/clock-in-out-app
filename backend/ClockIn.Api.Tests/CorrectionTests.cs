@@ -55,6 +55,7 @@ public class CorrectionTests : IDisposable
     public async Task Correcting_missing_clock_in_appends_correction_and_flips_day_to_present()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
 
         var response = await PostCorrectionAsync(client, new
         {
@@ -85,7 +86,7 @@ public class CorrectionTests : IDisposable
         Assert.Equal("clockin", corrected.Kind);
         Assert.Equal(IntendedClockIn, corrected.IntendedTime);
         Assert.Equal("Forgot to clock in", corrected.Reason);
-        Assert.Equal("admin", corrected.CorrectedBy);
+        Assert.Equal(TestAuth.HeadUsername, corrected.CorrectedBy);
 
         var board = await db.TodayBoard.SingleAsync();
         Assert.Equal("00312", board.EcNumber);
@@ -113,6 +114,7 @@ public class CorrectionTests : IDisposable
     public async Task Correcting_missing_clock_in_after_late_threshold_marks_day_late()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var lateIntendedTime = new DateTimeOffset(2026, 12, 19, 7, 45, 0, TimeSpan.FromHours(2));
 
         var response = await PostCorrectionAsync(client, new
@@ -149,6 +151,7 @@ public class CorrectionTests : IDisposable
     public async Task Correcting_existing_punch_keeps_original_event_in_stream()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var originalClockInAt = new DateTimeOffset(2026, 12, 19, 7, 15, 0, TimeSpan.FromHours(2));
         var punchResponse = await PostPunchAsync(client, originalClockInAt);
         Assert.Equal(HttpStatusCode.OK, punchResponse.StatusCode);
@@ -211,6 +214,7 @@ public class CorrectionTests : IDisposable
     public async Task Replaying_same_correction_command_id_returns_same_id_and_no_second_event()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
         var commandId = Guid.CreateVersion7();
         var payload = new
         {
@@ -242,6 +246,7 @@ public class CorrectionTests : IDisposable
     public async Task Correction_validation_errors_return_expected_codes()
     {
         using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
 
         var unknownEc = await PostCorrectionAsync(client, new
         {
