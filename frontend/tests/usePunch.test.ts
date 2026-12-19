@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { QueuedPunch } from '@/composables/useOfflineQueue'
 import { usePunch } from '@/composables/usePunch'
 
 const mocks = vi.hoisted(() => ({
@@ -41,6 +42,11 @@ const punchResult = () => ({
   },
   error: undefined,
   response: new Response(null, { status: 200 }),
+})
+
+const stubQueue = () => ({
+  enqueue: vi.fn<(command: QueuedPunch) => Promise<boolean>>().mockResolvedValue(true),
+  start: vi.fn(),
 })
 
 const typeDigits = async (
@@ -121,6 +127,7 @@ describe('usePunch', () => {
     expect(form.get('Kind')).toBe('clockin')
     expect(form.get('Reason')).toBeNull()
     expect(form.get('OccurredAt')).toBe(requestOptions.body.occurredAt)
+    expect(form.get('Photo')).toBeNull()
 
     vi.advanceTimersByTime(2399)
     expect(punch.state.value).toBe('success')
@@ -179,21 +186,110 @@ describe('usePunch', () => {
     expect(form.get('Reason')).toBe('Hospital')
   })
 
-  it('notifies and resets to idle when the server is unreachable on punch', async () => {
+  it('queues the punch with its photo and confirms a pending sync when the server is unreachable', async () => {
     const notifyError = vi.fn()
+    const notifyQueued = vi.fn()
+    const queue = stubQueue()
+    const photo = new Blob(['jpeg'], { type: 'image/jpeg' })
+    const capturePhoto = vi.fn().mockResolvedValue(photo)
     getMock.mockResolvedValueOnce(lookupResult())
     postMock.mockRejectedValueOnce(new TypeError('fetch failed'))
 
-    const punch = usePunch({ notifyError })
+    const punch = usePunch({
+      notifyError,
+      notifyQueued,
+      offlineQueue: queue,
+      capturePhoto,
+    })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('success')
+    expect(punch.success.value).toEqual({
+      title: 'Clocked in',
+      time: '07:12',
+      bye: 'Saved offline — will sync when online',
+    })
+    expect(punch.ec.value).toBe('00312')
+    expect(notifyError).not.toHaveBeenCalled()
+    expect(notifyQueued).toHaveBeenCalledWith('Saved offline — will sync when online')
+    expect(getMock).toHaveBeenCalledTimes(1)
+
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+    const queued = queue.enqueue.mock.calls[0]?.[0] as QueuedPunch
+    const requestOptions = postMock.mock.calls[0]?.[1] as PunchRequestOptions
+    expect(queued.commandId).toBe(requestOptions.body.commandId)
+    expect(queued.commandId).toMatch(UUID_V7)
+    expect(queued.ecNumber).toBe('00312')
+    expect(queued.kind).toBe('clockin')
+    expect(queued.reason).toBeUndefined()
+    expect(queued.occurredAt).toBe(requestOptions.body.occurredAt)
+    expect(queued.photoBlob).toBe(photo)
+
+    vi.advanceTimersByTime(2400)
+    expect(punch.state.value).toBe('idle')
+  })
+
+  it('captures a photo and sends it as the multipart Photo field', async () => {
+    const photo = new Blob(['jpeg-bytes'], { type: 'image/jpeg' })
+    const capturePhoto = vi.fn().mockResolvedValue(photo)
+    const queue = stubQueue()
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockResolvedValueOnce(punchResult())
+
+    const punch = usePunch({ capturePhoto, offlineQueue: queue })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('success')
+    expect(capturePhoto).toHaveBeenCalledTimes(1)
+    const requestOptions = postMock.mock.calls[0]?.[1] as PunchRequestOptions
+    const form = requestOptions.bodySerializer()
+    expect(form.get('Photo')).toBeInstanceOf(Blob)
+    expect((form.get('Photo') as Blob).size).toBe(photo.size)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('still punches without a photo when camera capture is unavailable', async () => {
+    const capturePhoto = vi.fn().mockResolvedValue(null)
+    const queue = stubQueue()
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockResolvedValueOnce(punchResult())
+
+    const punch = usePunch({ capturePhoto, offlineQueue: queue })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('success')
+    expect(capturePhoto).toHaveBeenCalledTimes(1)
+    const requestOptions = postMock.mock.calls[0]?.[1] as PunchRequestOptions
+    expect(requestOptions.bodySerializer().get('Photo')).toBeNull()
+  })
+
+  it('starts the offline queue when created', () => {
+    const queue = stubQueue()
+    usePunch({ offlineQueue: queue })
+    expect(queue.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to an error toast when queueing the punch fails', async () => {
+    const notifyError = vi.fn()
+    const notifyQueued = vi.fn()
+    const queue = {
+      enqueue: vi.fn().mockRejectedValue(new Error('quota exceeded')),
+      start: vi.fn(),
+    }
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockRejectedValueOnce(new TypeError('fetch failed'))
+
+    const punch = usePunch({ notifyError, notifyQueued, offlineQueue: queue })
     await typeDigits(punch, '00312')
     await punch.punch('clockin')
 
     expect(punch.state.value).toBe('idle')
-    expect(punch.ec.value).toBe('')
     expect(punch.current.value).toBeNull()
-    expect(punch.success.value).toBeNull()
-    expect(getMock).toHaveBeenCalledTimes(1)
     expect(notifyError).toHaveBeenCalledWith("Couldn't reach the server — try again")
+    expect(notifyQueued).not.toHaveBeenCalled()
   })
 
   it('refreshes the teacher status after a rejected transition', async () => {

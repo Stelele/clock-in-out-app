@@ -1,6 +1,13 @@
 import { ref, type Ref } from 'vue'
 import { v7 as uuidv7 } from 'uuid'
 import { getApiClient } from '@/lib/api'
+import {
+  buildPunchForm,
+  useOfflineQueue,
+  type PunchQueue,
+  type QueuedPunch,
+} from '@/composables/useOfflineQueue'
+import { usePhoto } from '@/composables/usePhoto'
 
 export type PunchKind = 'clockin' | 'errandout' | 'errandback' | 'clockout'
 
@@ -30,7 +37,10 @@ export interface PunchSuccess {
 
 export interface UsePunchOptions {
   notifyError?: (message: string) => void
+  notifyQueued?: (message: string) => void
   resetDelayMs?: number
+  offlineQueue?: PunchQueue
+  capturePhoto?: () => Promise<Blob | null>
 }
 
 export interface UsePunchReturn {
@@ -50,6 +60,7 @@ const EC_LENGTH = 5
 const DEFAULT_RESET_DELAY_MS = 2400
 const UNKNOWN_EC_MESSAGE = 'EC not found — check with the office.'
 const UNREACHABLE_MESSAGE = "Couldn't reach the server — try again"
+const QUEUED_MESSAGE = 'Saved offline — will sync when online'
 
 const SUCCESS_COPY: Record<PunchKind, { title: string; bye: string }> = {
   clockin: { title: 'Clocked in', bye: 'Have a good day' },
@@ -79,7 +90,11 @@ const formatTime = (date: Date): string => {
 
 export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
   const notifyError = options.notifyError ?? ((): void => {})
+  const notifyQueued = options.notifyQueued ?? ((): void => {})
   const resetDelayMs = options.resetDelayMs ?? DEFAULT_RESET_DELAY_MS
+  const offlineQueue = options.offlineQueue ?? useOfflineQueue()
+  const capturePhoto = options.capturePhoto ?? usePhoto().capturePhoto
+  offlineQueue.start()
 
   const state = ref<PunchState>('idle')
   const ec = ref('')
@@ -207,6 +222,45 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
     state.value = 'idle'
   }
 
+  const showSuccess = (kind: PunchKind, occurredAt: Date, bye: string): void => {
+    const copy = SUCCESS_COPY[kind]
+    success.value = {
+      title: copy.title,
+      time: formatTime(occurredAt),
+      bye,
+    }
+    state.value = 'success'
+    clearResetTimer()
+    resetTimer = setTimeout(() => {
+      resetTimer = null
+      cancel()
+    }, resetDelayMs)
+  }
+
+  const queuePunch = async (
+    command: QueuedPunch,
+    kind: PunchKind,
+    occurredAt: Date,
+    sequence: number,
+  ): Promise<void> => {
+    try {
+      await offlineQueue.enqueue(command)
+    } catch {
+      if (sequence !== requestSequence) {
+        return
+      }
+      notifyError(UNREACHABLE_MESSAGE)
+      // Could not even persist the punch locally; return to idle so the teacher can retry.
+      cancel()
+      return
+    }
+    if (sequence !== requestSequence) {
+      return
+    }
+    notifyQueued(QUEUED_MESSAGE)
+    showSuccess(kind, occurredAt, QUEUED_MESSAGE)
+  }
+
   const punch = async (kind: PunchKind, reason?: string): Promise<void> => {
     const staff = current.value
     if (staff === null || state.value !== 'recognised') {
@@ -221,18 +275,36 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
     const sequence = requestSequence + 1
     requestSequence = sequence
     state.value = 'submitting'
-
     const occurredAt = new Date()
     const occurredAtIso = occurredAt.toISOString()
     const commandId = uuidv7()
-    const form = new FormData()
-    form.append('CommandId', commandId)
-    form.append('EcNumber', staff.ecNumber)
-    form.append('Kind', kind)
-    if (trimmedReason !== undefined) {
-      form.append('Reason', trimmedReason)
+
+    let photoBlob: Blob | null = null
+    try {
+      photoBlob = await capturePhoto()
+    } catch {
+      photoBlob = null
     }
-    form.append('OccurredAt', occurredAtIso)
+    if (sequence !== requestSequence) {
+      return
+    }
+
+    const command: QueuedPunch = {
+      commandId,
+      ecNumber: staff.ecNumber,
+      kind,
+      occurredAt: occurredAtIso,
+      ...(trimmedReason !== undefined && trimmedReason !== ''
+        ? { reason: trimmedReason }
+        : {}),
+      ...(photoBlob !== null ? { photoBlob } : {}),
+    }
+
+    const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+    if (browserOffline) {
+      await queuePunch(command, kind, occurredAt, sequence)
+      return
+    }
 
     try {
       const { data, error: punchError } = await getApiClient().POST('/api/punches', {
@@ -243,7 +315,7 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
           reason: trimmedReason ?? null,
           occurredAt: occurredAtIso,
         },
-        bodySerializer: () => form,
+        bodySerializer: () => buildPunchForm(command),
       })
       if (sequence !== requestSequence) {
         return
@@ -257,25 +329,13 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
         return
       }
 
-      const copy = SUCCESS_COPY[kind]
-      success.value = {
-        title: copy.title,
-        time: formatTime(occurredAt),
-        bye: copy.bye,
-      }
-      state.value = 'success'
-      clearResetTimer()
-      resetTimer = setTimeout(() => {
-        resetTimer = null
-        cancel()
-      }, resetDelayMs)
+      showSuccess(kind, occurredAt, SUCCESS_COPY[kind].bye)
     } catch {
       if (sequence !== requestSequence) {
         return
       }
-      notifyError(UNREACHABLE_MESSAGE)
-      // Server is unreachable; drop the possibly stale recognition and return to idle.
-      cancel()
+      // Server is unreachable; buffer the command (with its unchanged commandId) for later sync.
+      await queuePunch(command, kind, occurredAt, sequence)
     }
   }
 

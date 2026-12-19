@@ -306,6 +306,9 @@ const {
   notifyError: (message: string): void => {
     toast.add({ title: message, color: 'error' })
   },
+  notifyQueued: (message: string): void => {
+    toast.add({ title: message, color: 'info' })
+  },
 })
 
 const now = ref(new Date())
