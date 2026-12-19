@@ -56,17 +56,30 @@ public sealed class EventStore(AppDbContext db)
                 receivedAt))
             .ToList();
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Enlist in an ambient transaction when the caller wants the append and its read-model
+        // updates to commit atomically; otherwise own a transaction for the append alone.
+        var ownsTransaction = db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
         try
         {
             db.Events.AddRange(newEvents);
             await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
             return newEvents;
         }
         catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
+
             db.ChangeTracker.Clear();
 
             var afterConflict = await LoadStreamAsync(streamId, ct);
@@ -80,6 +93,14 @@ public sealed class EventStore(AppDbContext db)
                 $"Stream '{streamId}' changed while appending; expected version {expectedVersion}.",
                 ex);
         }
+    }
+
+    public async Task<IReadOnlyList<StoredEvent>> ReadStreamAsync(
+        string streamId,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
+        return await LoadStreamAsync(streamId, ct);
     }
 
     private async Task<List<StoredEvent>> LoadStreamAsync(string streamId, CancellationToken ct)
@@ -96,7 +117,7 @@ public sealed class EventStore(AppDbContext db)
         return streamEvents.Where(e => ReadCommandId(e.Metadata) == commandId).ToList();
     }
 
-    private static Guid? ReadCommandId(string metadata)
+    public static Guid? ReadCommandId(string metadata)
     {
         try
         {

@@ -1,15 +1,28 @@
+using ClockIn.Api.Api;
 using ClockIn.Api.Data;
+using ClockIn.Api.Projections;
 using Microsoft.EntityFrameworkCore;
+using EventStoreService = ClockIn.Api.EventStore.EventStore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Data Source=clockin.db";
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+builder.Services.AddScoped<EventStoreService>();
+builder.Services.AddScoped<Projectors>();
+builder.Services.AddScoped<PunchCommandHandler>();
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.EnsureCreated();
+}
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapPunchEndpoints();
 
 app.Run();
 
