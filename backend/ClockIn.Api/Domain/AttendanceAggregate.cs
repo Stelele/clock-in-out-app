@@ -47,6 +47,13 @@ public sealed class AttendanceAggregate
 
     private DecideResult DecideClockIn(ClockInCommand command)
     {
+        if (State == AttendanceState.Done)
+        {
+            return DecideResult.Failure(
+                "day_ended",
+                "Cannot clock in after the day has been clocked out.");
+        }
+
         if (State != AttendanceState.Out)
         {
             return DecideResult.Failure(
@@ -60,6 +67,13 @@ public sealed class AttendanceAggregate
 
     private DecideResult DecideStartErrand(StartErrandCommand command)
     {
+        if (State == AttendanceState.Done)
+        {
+            return DecideResult.Failure(
+                "day_ended",
+                "Cannot start an errand after the day has been clocked out.");
+        }
+
         if (State != AttendanceState.In)
         {
             return DecideResult.Failure(
@@ -72,6 +86,13 @@ public sealed class AttendanceAggregate
 
     private DecideResult DecideEndErrand(EndErrandCommand command)
     {
+        if (State == AttendanceState.Done)
+        {
+            return DecideResult.Failure(
+                "day_ended",
+                "Cannot end an errand after the day has been clocked out.");
+        }
+
         if (State != AttendanceState.Errand)
         {
             return DecideResult.Failure(
@@ -84,6 +105,13 @@ public sealed class AttendanceAggregate
 
     private DecideResult DecideClockOut(ClockOutCommand command)
     {
+        if (State == AttendanceState.Done)
+        {
+            return DecideResult.Failure(
+                "day_ended",
+                "Cannot clock out after the day has already been clocked out.");
+        }
+
         if (State == AttendanceState.Out)
         {
             return DecideResult.Failure(
@@ -130,13 +158,13 @@ public sealed class AttendanceAggregate
                 break;
 
             case ClockedOut clockedOut:
-                if (State == AttendanceState.Out)
+                if (State is not (AttendanceState.In or AttendanceState.Errand))
                 {
                     throw new InvalidOperationException(
-                        "Cannot apply ClockedOut while state is Out.");
+                        $"Cannot apply ClockedOut while state is {State}.");
                 }
 
-                State = AttendanceState.Out;
+                State = AttendanceState.Done;
                 ClockedOutAt = clockedOut.OccurredAt;
                 break;
 

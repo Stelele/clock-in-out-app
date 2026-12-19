@@ -198,7 +198,7 @@ public class AttendanceAggregateTests
     }
 
     [Fact]
-    public void Full_day_in_errand_back_out_replays_to_out_with_correct_times()
+    public void Full_day_in_errand_back_out_replays_to_done_with_correct_times()
     {
         var aggregate = AttendanceAggregate.FromEvents([]);
         var events = new List<object>();
@@ -222,7 +222,7 @@ public class AttendanceAggregateTests
 
         Apply(new ClockOutCommand(ClockOutAt));
 
-        Assert.Equal(AttendanceState.Out, aggregate.State);
+        Assert.Equal(AttendanceState.Done, aggregate.State);
         Assert.Equal(ClockInAt, aggregate.ClockedInAt);
         Assert.Equal(ClockOutAt, aggregate.ClockedOutAt);
         var errand = Assert.Single(aggregate.Errands);
@@ -261,9 +261,49 @@ public class AttendanceAggregateTests
                 "head@school"),
         ]);
 
-        Assert.Equal(AttendanceState.Out, aggregate.State);
+        Assert.Equal(AttendanceState.Done, aggregate.State);
         Assert.Equal(ClockInAt, aggregate.ClockedInAt);
         Assert.Equal(ClockOutAt, aggregate.ClockedOutAt);
+    }
+
+    [Fact]
+    public void Decide_clock_in_after_same_day_clock_out_is_rejected()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ClockedOut(ClockOutAt),
+        ]);
+
+        var result = aggregate.Decide(new ClockInCommand(ClockOutAt.AddHours(1)));
+
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(result.Error);
+        Assert.Empty(result.Events);
+    }
+
+    [Fact]
+    public void Decide_further_punches_after_clock_out_are_rejected()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ClockedOut(ClockOutAt),
+        ]);
+
+        var startErrand = aggregate.Decide(new StartErrandCommand("school", ClockOutAt.AddMinutes(1)));
+        var endErrand = aggregate.Decide(new EndErrandCommand(ClockOutAt.AddMinutes(2)));
+        var clockOut = aggregate.Decide(new ClockOutCommand(ClockOutAt.AddMinutes(3)));
+
+        Assert.False(startErrand.IsSuccess);
+        Assert.NotNull(startErrand.Error);
+        Assert.Empty(startErrand.Events);
+        Assert.False(endErrand.IsSuccess);
+        Assert.NotNull(endErrand.Error);
+        Assert.Empty(endErrand.Events);
+        Assert.False(clockOut.IsSuccess);
+        Assert.NotNull(clockOut.Error);
+        Assert.Empty(clockOut.Events);
     }
 
     [Fact]
@@ -281,6 +321,18 @@ public class AttendanceAggregateTests
             [
                 new ClockedIn(ClockInAt, null, null),
                 new ClockedIn(ClockInAt.AddMinutes(1), null, null),
+            ]));
+    }
+
+    [Fact]
+    public void Replay_rejects_clock_in_after_clock_out()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            AttendanceAggregate.FromEvents(
+            [
+                new ClockedIn(ClockInAt, null, null),
+                new ClockedOut(ClockOutAt),
+                new ClockedIn(ClockOutAt.AddHours(1), null, null),
             ]));
     }
 }

@@ -5,4 +5,5 @@ public enum AttendanceState
     Out,
     In,
     Errand,
+    Done,
 }
