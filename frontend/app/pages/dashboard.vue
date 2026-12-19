@@ -1,42 +1,7 @@
 <template>
   <div class="min-h-screen bg-kiosk-bg px-4 py-6 text-kiosk-ink antialiased sm:px-6 sm:py-[30px]">
     <div class="mx-auto w-full max-w-[1160px]">
-      <header class="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-[9px] text-sm font-bold">
-            <span class="h-[9px] w-[9px] rounded-full bg-kiosk-brand" />
-            Clock In
-          </div>
-          <nav class="flex items-center gap-1 text-[13px] font-medium" aria-label="Admin sections">
-            <span class="rounded-[9px] bg-white px-3 py-2 font-semibold text-kiosk-ink shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
-              Dashboard
-            </span>
-            <NuxtLink
-              to="/sheet"
-              class="rounded-[9px] px-3 py-2 text-kiosk-muted hover:text-kiosk-ink"
-            >
-              Daily sheet
-            </NuxtLink>
-            <NuxtLink
-              to="/import"
-              class="rounded-[9px] px-3 py-2 text-kiosk-muted hover:text-kiosk-ink"
-            >
-              Staff import
-            </NuxtLink>
-          </nav>
-        </div>
-        <div class="flex items-center gap-2 text-[13px] text-kiosk-muted">
-          <span>Signed in as <b class="text-kiosk-ink">{{ auth.username ?? 'admin' }}</b></span>
-          <UButton
-            label="Log out"
-            color="neutral"
-            variant="outline"
-            size="xs"
-            class="cursor-pointer rounded-lg"
-            @click="handleLogout"
-          />
-        </div>
-      </header>
+      <AdminHeader active="dashboard" />
 
       <div class="mb-[18px] flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -101,6 +66,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { components } from '@/lib/types'
+import AdminHeader from '@/components/admin/AdminHeader.vue'
 import BoardTable from '@/components/admin/BoardTable.vue'
 import CorrectionPanel from '@/components/admin/CorrectionPanel.vue'
 import { getApiClient } from '@/lib/api'
@@ -196,11 +162,6 @@ const loadDashboard = async (): Promise<void> => {
 
 const handleCorrectionSaved = async (): Promise<void> => {
   await loadDashboard()
-}
-
-const handleLogout = async (): Promise<void> => {
-  auth.logout()
-  await navigateTo('/login')
 }
 
 onMounted(() => {
