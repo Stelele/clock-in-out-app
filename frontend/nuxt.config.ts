@@ -2,7 +2,10 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-19',
   ssr: false,
   devtools: { enabled: true },
-  modules: ['@nuxt/ui', '@vite-pwa/nuxt'],
+  modules: ['@nuxt/ui', '@pinia/nuxt', '@vite-pwa/nuxt'],
+  colorMode: {
+    preference: 'light',
+  },
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
     public: {
