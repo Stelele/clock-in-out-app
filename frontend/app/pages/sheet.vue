@@ -25,7 +25,8 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="cursor-pointer rounded-lg"
+            :disabled="loading || loadError !== null || selectedDate === ''"
+            class="cursor-pointer rounded-lg disabled:cursor-not-allowed"
             @click="handlePrint"
           />
         </div>
@@ -233,6 +234,7 @@ const redirectToLogin = async (): Promise<void> => {
 const loadSheet = async (): Promise<void> => {
   loading.value = true
   loadError.value = null
+  rows.value = []
   try {
     const { data, error, response } = await getApiClient().GET('/api/sheet', {
       params: { query: { date: selectedDate.value } },
@@ -254,13 +256,19 @@ const loadSheet = async (): Promise<void> => {
 }
 
 const handlePrint = (): void => {
+  if (loading.value || loadError.value !== null || selectedDate.value === '') {
+    return
+  }
   window.print()
 }
 
 watch(selectedDate, (nextDate: string): void => {
-  if (nextDate !== '') {
-    void loadSheet()
+  if (nextDate === '') {
+    rows.value = []
+    loadError.value = null
+    return
   }
+  void loadSheet()
 })
 
 onMounted(() => {
