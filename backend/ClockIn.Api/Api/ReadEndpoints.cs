@@ -114,7 +114,7 @@ public sealed class ReadQueryHandler(AppDbContext db)
                     board?.ErrandEndedAt,
                     board?.ClockedOutAt,
                     ToDisplayStatus(board),
-                    Remarks: null);
+                    Remarks: board?.IsCorrected == true ? "corrected" : null);
             })
             .ToList();
     }

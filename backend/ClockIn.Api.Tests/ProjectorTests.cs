@@ -442,7 +442,75 @@ public class ProjectorTests
     }
 
     [Fact]
-    public void Project_punch_corrected_throws_not_supported()
+    public void Project_punch_corrected_for_missing_clock_in_creates_board_row_and_stats()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        var corrected = new PunchCorrected(
+            Guid.Empty,
+            "clockin",
+            ClockInAt,
+            "Forgot to clock in",
+            "admin");
+
+        projectors.Apply("attendance-00312-2026-12-19", corrected);
+
+        var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Equal(AttendanceState.In, board.Status);
+        Assert.Equal(ClockInAt, board.ClockedInAt);
+        Assert.False(board.IsLate);
+
+        var stats = Assert.Single(test.Db.StaffStats.AsNoTracking().ToList());
+        Assert.Equal(1, stats.DaysCounted);
+        Assert.Equal(0, stats.LateCount);
+        Assert.Equal(new TimeOnly(7, 10), stats.AverageInTime);
+    }
+
+    [Fact]
+    public void Project_punch_corrected_recomputes_late_flag_and_stats()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        const string streamId = "attendance-00312-2026-12-19";
+        var lateAt = new DateTimeOffset(2026, 12, 19, 7, 45, 0, TimeSpan.FromHours(2));
+
+        projectors.Apply(streamId, new ClockedIn(lateAt, null, "kiosk-01"));
+        Assert.True(Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList()).IsLate);
+
+        projectors.Apply(
+            streamId,
+            new PunchCorrected(Guid.Empty, "clockin", ClockInAt, "Kiosk clock was fast", "admin"));
+
+        var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Equal(AttendanceState.In, board.Status);
+        Assert.Equal(ClockInAt, board.ClockedInAt);
+        Assert.False(board.IsLate);
+
+        var stats = Assert.Single(test.Db.StaffStats.AsNoTracking().ToList());
+        Assert.Equal(1, stats.DaysCounted);
+        Assert.Equal(0, stats.LateCount);
+        Assert.Equal(new TimeOnly(7, 10), stats.AverageInTime);
+    }
+
+    [Fact]
+    public void Project_punch_corrected_clock_out_marks_day_done()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        const string streamId = "attendance-00312-2026-12-19";
+
+        projectors.Apply(streamId, new ClockedIn(ClockInAt, null, "kiosk-01"));
+        projectors.Apply(
+            streamId,
+            new PunchCorrected(Guid.Empty, "clockout", ClockOutAt, "Forgot to clock out", "admin"));
+
+        var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Equal(AttendanceState.Done, board.Status);
+        Assert.Equal(ClockOutAt, board.ClockedOutAt);
+    }
+
+    [Fact]
+    public void Project_punch_corrected_without_stream_id_throws()
     {
         using var test = new TestDb();
         var projectors = new Projectors(test.Db);
@@ -451,11 +519,9 @@ public class ProjectorTests
             "clockin",
             ClockInAt,
             "Forgot to clock in",
-            "head@school");
+            "admin");
 
-        Assert.Throws<NotSupportedException>(() =>
-            projectors.Apply("attendance-00312-2026-12-19", corrected));
-        Assert.Throws<NotSupportedException>(() => projectors.Apply(corrected));
+        Assert.Throws<ArgumentException>(() => projectors.Apply(corrected));
         Assert.Empty(test.Db.TodayBoard.AsNoTracking().ToList());
     }
 

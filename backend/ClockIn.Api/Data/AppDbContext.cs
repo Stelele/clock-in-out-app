@@ -57,6 +57,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         todayBoard.Property(b => b.ErrandStartedAt).HasColumnName("errand_started_at").HasColumnType("TEXT");
         todayBoard.Property(b => b.ErrandEndedAt).HasColumnName("errand_ended_at").HasColumnType("TEXT");
         todayBoard.Property(b => b.ClockedOutAt).HasColumnName("clocked_out_at").HasColumnType("TEXT");
+        todayBoard.Property(b => b.IsCorrected).HasColumnName("is_corrected").HasColumnType("INTEGER").IsRequired();
+        todayBoard.Property(b => b.CorrectionReason).HasColumnName("correction_reason").HasColumnType("TEXT");
 
         var staffStats = modelBuilder.Entity<StaffStatsRow>();
         staffStats.ToTable("staff_stats");

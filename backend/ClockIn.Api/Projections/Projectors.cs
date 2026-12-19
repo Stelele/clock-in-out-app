@@ -70,9 +70,12 @@ public sealed class Projectors(AppDbContext db)
                 ApplyNonWorkingDay(marked);
                 break;
 
-            case PunchCorrected:
-                throw new NotSupportedException(
-                    "Projecting PunchCorrected is not implemented yet; Task 7 adds correction projections.");
+            case PunchCorrected corrected:
+            {
+                var attendance = ParseAttendanceStreamId(streamId);
+                ApplyPunchCorrected(attendance.EcNumber, attendance.Date, corrected);
+                break;
+            }
 
             default:
                 throw new ArgumentException(
@@ -154,6 +157,74 @@ public sealed class Projectors(AppDbContext db)
         var board = FindTodayBoard(ecNumber, date, nameof(ClockedOut));
         board.Status = AttendanceState.Done;
         board.ClockedOutAt = clockedOut.OccurredAt;
+    }
+
+    private void ApplyPunchCorrected(string ecNumber, DateOnly date, PunchCorrected corrected)
+    {
+        var board = db.TodayBoard.Find(ecNumber, date);
+        if (board is null)
+        {
+            board = new TodayBoardRow
+            {
+                EcNumber = ecNumber,
+                Date = date,
+            };
+            db.TodayBoard.Add(board);
+        }
+
+        switch (corrected.Kind.ToLowerInvariant())
+        {
+            case "clockin":
+            {
+                var config = LoadSchoolConfig();
+                board.ClockedInAt = corrected.IntendedTime;
+                board.IsLate =
+                    TimeOnly.FromTimeSpan(corrected.IntendedTime.TimeOfDay) > config.LateThreshold;
+                break;
+            }
+
+            case "errandout":
+                board.ErrandStartedAt = corrected.IntendedTime;
+                break;
+
+            case "errandback":
+                board.ErrandEndedAt = corrected.IntendedTime;
+                break;
+
+            case "clockout":
+                board.ClockedOutAt = corrected.IntendedTime;
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"Unsupported correction kind '{corrected.Kind}'.");
+        }
+
+        board.IsCorrected = true;
+        board.CorrectionReason = corrected.Reason;
+        board.Status = DeriveStatus(board);
+        RecomputeStaffStats(ecNumber);
+    }
+
+    private static AttendanceState DeriveStatus(TodayBoardRow board)
+    {
+        if (board.ClockedOutAt is not null)
+        {
+            return AttendanceState.Done;
+        }
+
+        if (board.ErrandStartedAt is { } errandStartedAt
+            && (board.ErrandEndedAt is null || board.ErrandEndedAt < errandStartedAt))
+        {
+            return AttendanceState.Errand;
+        }
+
+        if (board.ClockedInAt is not null || board.ErrandStartedAt is not null)
+        {
+            return AttendanceState.In;
+        }
+
+        return AttendanceState.Out;
     }
 
     private TodayBoardRow FindTodayBoard(string ecNumber, DateOnly date, string eventName)

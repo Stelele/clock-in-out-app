@@ -12,4 +12,6 @@ public sealed class TodayBoardRow
     public DateTimeOffset? ErrandStartedAt { get; set; }
     public DateTimeOffset? ErrandEndedAt { get; set; }
     public DateTimeOffset? ClockedOutAt { get; set; }
+    public bool IsCorrected { get; set; }
+    public string? CorrectionReason { get; set; }
 }

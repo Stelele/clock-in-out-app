@@ -12,6 +12,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connect
 builder.Services.AddScoped<EventStoreService>();
 builder.Services.AddScoped<Projectors>();
 builder.Services.AddScoped<PunchCommandHandler>();
+builder.Services.AddScoped<CorrectionCommandHandler>();
 builder.Services.AddScoped<ReadQueryHandler>();
 
 var app = builder.Build();
@@ -24,6 +25,7 @@ using (var scope = app.Services.CreateScope())
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapPunchEndpoints();
+app.MapCorrectionEndpoints();
 app.MapReadEndpoints();
 
 app.Run();
