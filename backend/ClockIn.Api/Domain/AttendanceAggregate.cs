@@ -122,8 +122,17 @@ public sealed class AttendanceAggregate
         return DecideResult.Success(new ClockedOut(command.OccurredAt));
     }
 
-    private static DecideResult DecideCorrectPunch(CorrectPunchCommand command)
+    private DecideResult DecideCorrectPunch(CorrectPunchCommand command)
     {
+        var validationError = ValidateCorrectionTime(
+            command.Kind,
+            command.IntendedTime,
+            command.TargetEventId);
+        if (validationError is not null)
+        {
+            return DecideResult.Failure("invalid_correction_time", validationError);
+        }
+
         return DecideResult.Success(
             new PunchCorrected(
                 command.TargetEventId,
@@ -168,7 +177,8 @@ public sealed class AttendanceAggregate
                 ClockedOutAt = clockedOut.OccurredAt;
                 break;
 
-            case PunchCorrected:
+            case PunchCorrected corrected:
+                ApplyCorrection(corrected);
                 break;
 
             default:
@@ -176,6 +186,176 @@ public sealed class AttendanceAggregate
                     $"Unsupported attendance event type '{evt.GetType().Name}'.",
                     nameof(evt));
         }
+    }
+
+    private void ApplyCorrection(PunchCorrected corrected)
+    {
+        switch (corrected.Kind.ToLowerInvariant())
+        {
+            case "clockin":
+                ClockedInAt = corrected.IntendedTime;
+                break;
+
+            case "errandout":
+                if (corrected.TargetEventId == Guid.Empty || _errands.Count == 0)
+                {
+                    // Replay stays tolerant of legacy corrections whose target period is absent.
+                    // The correction reason explains the admin repair, not the errand's business reason.
+                    _errands.Add(new ErrandPeriod("corrected", corrected.IntendedTime));
+                }
+                else
+                {
+                    _errands[^1] = _errands[^1] with { StartedAt = corrected.IntendedTime };
+                }
+
+                break;
+
+            case "errandback":
+                if (_errands.Count > 0)
+                {
+                    _errands[^1] = _errands[^1] with { EndedAt = corrected.IntendedTime };
+                }
+
+                break;
+
+            case "clockout":
+                ClockedOutAt = corrected.IntendedTime;
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"Unsupported correction kind '{corrected.Kind}'.");
+        }
+
+        State = DeriveState();
+    }
+
+    private string? ValidateCorrectionTime(
+        string kind,
+        DateTimeOffset intendedTime,
+        Guid targetEventId)
+    {
+        var lastErrand = _errands.LastOrDefault();
+        switch (kind.ToLowerInvariant())
+        {
+            case "clockin":
+                if (targetEventId == Guid.Empty && ClockedInAt is not null)
+                {
+                    return "A missing clock-in cannot be corrected when a clock-in already exists.";
+                }
+
+                if (ClockedOutAt is { } clockedOutAt && intendedTime > clockedOutAt)
+                {
+                    return "Corrected clock-in cannot be after clock-out.";
+                }
+
+                if (_errands.Any(errand => intendedTime > errand.StartedAt))
+                {
+                    return "Corrected clock-in cannot be after an errand has started.";
+                }
+
+                break;
+
+            case "errandout":
+                if (targetEventId != Guid.Empty && lastErrand is null)
+                {
+                    return "A targeted errand-out correction requires an existing errand.";
+                }
+
+                if (targetEventId == Guid.Empty && State != AttendanceState.In)
+                {
+                    return "A missing errand start can only be corrected while clocked in.";
+                }
+
+                if (ClockedInAt is { } clockedInAt && intendedTime < clockedInAt)
+                {
+                    return "Corrected errand start cannot be before clock-in.";
+                }
+
+                if (ClockedOutAt is { } errandClockedOutAt && intendedTime > errandClockedOutAt)
+                {
+                    return "Corrected errand start cannot be after clock-out.";
+                }
+
+                if (lastErrand?.EndedAt is { } endedAt
+                    && (targetEventId != Guid.Empty ? intendedTime > endedAt : intendedTime < endedAt))
+                {
+                    return targetEventId != Guid.Empty
+                        ? "Corrected errand start cannot be after errand back."
+                        : "A missing errand start cannot be before the previous errand back.";
+                }
+
+                break;
+
+            case "errandback":
+                if (lastErrand is null)
+                {
+                    return "An errand-back correction requires an existing errand.";
+                }
+
+                if (targetEventId == Guid.Empty && lastErrand.EndedAt is not null)
+                {
+                    return "A missing errand back requires an open errand.";
+                }
+
+                if (lastErrand is { } openOrClosedErrand && intendedTime < openOrClosedErrand.StartedAt)
+                {
+                    return "Corrected errand back cannot be before errand out.";
+                }
+
+                if (ClockedOutAt is { } backClockedOutAt && intendedTime > backClockedOutAt)
+                {
+                    return "Corrected errand back cannot be after clock-out.";
+                }
+
+                break;
+
+            case "clockout":
+                if (targetEventId == Guid.Empty && ClockedOutAt is not null)
+                {
+                    return "A missing clock-out cannot be corrected when a clock-out already exists.";
+                }
+
+                if (ClockedInAt is null)
+                {
+                    return "A missing clock-out requires an existing clock-in.";
+                }
+
+                if (ClockedInAt is { } clockInAt && intendedTime < clockInAt)
+                {
+                    return "Corrected clock-out cannot be before clock-in.";
+                }
+
+                if (lastErrand is { } clockOutErrand
+                    && intendedTime < (clockOutErrand.EndedAt ?? clockOutErrand.StartedAt))
+                {
+                    return "Corrected clock-out cannot be before the errand has ended.";
+                }
+
+                break;
+
+            default:
+                return $"Unsupported correction kind '{kind}'.";
+        }
+
+        return null;
+    }
+
+    private AttendanceState DeriveState()
+    {
+        if (ClockedOutAt is not null)
+        {
+            return AttendanceState.Done;
+        }
+
+        if (_errands.LastOrDefault() is { EndedAt: null })
+        {
+            return AttendanceState.Errand;
+        }
+
+        return ClockedInAt is not null || _errands.Count > 0
+            ? AttendanceState.In
+            : AttendanceState.Out;
     }
 
     private void RequireState(AttendanceState expected, string eventName)

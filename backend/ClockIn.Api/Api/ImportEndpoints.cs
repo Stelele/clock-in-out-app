@@ -169,7 +169,8 @@ public sealed class StaffImportHandler(
                     DateTimeOffset.UtcNow,
                     ImportActor,
                     deviceId: null,
-                    ct);
+                    clockSkewed: false,
+                    ct: ct);
                 if (appendResult.IsReplay)
                 {
                     continue;

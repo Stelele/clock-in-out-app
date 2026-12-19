@@ -484,6 +484,7 @@ public class ImportTests : IDisposable
             DateTimeOffset.UtcNow,
             actor: "test",
             deviceId: null,
+            clockSkewed: false,
             CancellationToken.None);
         projectors.Apply(registered);
     }

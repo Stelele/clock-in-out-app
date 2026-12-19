@@ -169,8 +169,9 @@ describe('usePunch', () => {
       status: 'in',
     }))
     postMock.mockResolvedValueOnce(punchResult())
+    const capturePhoto = vi.fn().mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }))
 
-    const punch = usePunch()
+    const punch = usePunch({ capturePhoto })
     await typeDigits(punch, '00418')
     expect(punch.current.value?.status).toBe('in')
 
@@ -184,6 +185,95 @@ describe('usePunch', () => {
     const form = requestOptions.bodySerializer()
     expect(form.get('Kind')).toBe('errandout')
     expect(form.get('Reason')).toBe('Hospital')
+    expect(form.get('Photo')).toBeNull()
+    expect(capturePhoto).not.toHaveBeenCalled()
+  })
+
+  it('queues a resolved 5xx direct-punch response with the original command id', async () => {
+    const notifyError = vi.fn()
+    const notifyQueued = vi.fn()
+    const queue = stubQueue()
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'service_unavailable', message: 'Unavailable' },
+      response: new Response(null, { status: 503 }),
+    })
+
+    const punch = usePunch({ notifyError, notifyQueued, offlineQueue: queue })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('success')
+    expect(notifyError).not.toHaveBeenCalled()
+    expect(notifyQueued).toHaveBeenCalledWith('Saved offline — will sync when online')
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+    const queued = queue.enqueue.mock.calls[0]?.[0] as QueuedPunch
+    const requestOptions = postMock.mock.calls[0]?.[1] as PunchRequestOptions
+    expect(queued.commandId).toBe(requestOptions.body.commandId)
+    expect(queued.commandId).toMatch(UUID_V7)
+  })
+
+  it('queues an ambiguous response with the original command id for idempotent retry', async () => {
+    const notifyError = vi.fn()
+    const notifyQueued = vi.fn()
+    const queue = stubQueue()
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'network_error' },
+    })
+
+    const punch = usePunch({ notifyError, notifyQueued, offlineQueue: queue })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('success')
+    expect(notifyError).not.toHaveBeenCalled()
+    expect(notifyQueued).toHaveBeenCalled()
+    const queued = queue.enqueue.mock.calls[0]?.[0] as QueuedPunch
+    const requestOptions = postMock.mock.calls[0]?.[1] as PunchRequestOptions
+    expect(queued.commandId).toBe(requestOptions.body.commandId)
+  })
+
+  it('surfaces a definite upload rejection instead of queueing a punch that cannot sync', async () => {
+    const notifyError = vi.fn()
+    const notifyQueued = vi.fn()
+    const queue = stubQueue()
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'photo_too_large', message: 'Photo is too large.' },
+      response: new Response(null, { status: 413 }),
+    })
+
+    const punch = usePunch({ notifyError, notifyQueued, offlineQueue: queue })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('recognised')
+    expect(notifyError).toHaveBeenCalledWith('Photo is too large.')
+    expect(notifyQueued).not.toHaveBeenCalled()
+    expect(queue.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('does not describe a definite server rejection as an unreachable server', async () => {
+    const notifyError = vi.fn()
+    const queue = stubQueue()
+    getMock.mockResolvedValueOnce(lookupResult())
+    postMock.mockResolvedValueOnce({
+      data: undefined,
+      error: { code: 'invalid_punch' },
+      response: new Response(null, { status: 400 }),
+    })
+
+    const punch = usePunch({ notifyError, offlineQueue: queue })
+    await typeDigits(punch, '00312')
+    await punch.punch('clockin')
+
+    expect(punch.state.value).toBe('recognised')
+    expect(notifyError).toHaveBeenCalledWith('The server rejected the punch.')
+    expect(queue.enqueue).not.toHaveBeenCalled()
   })
 
   it('queues the punch with its photo and confirms a pending sync when the server is unreachable', async () => {

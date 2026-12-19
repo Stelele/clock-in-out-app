@@ -16,10 +16,12 @@ public static class PunchEndpoints
                     ? Results.Ok(outcome.Response)
                     : Results.Json(outcome.Error, statusCode: outcome.StatusCode);
             })
+            .WithMetadata(new RequestSizeLimitAttribute(PunchCommandHandler.MaxPhotoBytes + 256 * 1024))
             .Produces<PunchResponse>(StatusCodes.Status200OK)
             .Produces<PunchError>(StatusCodes.Status400BadRequest)
             .Produces<PunchError>(StatusCodes.Status404NotFound)
             .Produces<PunchError>(StatusCodes.Status409Conflict)
+            .Produces<PunchError>(StatusCodes.Status413RequestEntityTooLarge)
             .DisableAntiforgery()
             .AllowAnonymous();
 

@@ -110,19 +110,76 @@ public sealed class CorrectionCommandHandler(
         }
 
         var targetEventId = request.TargetEventId ?? Guid.Empty;
-        if (targetEventId != Guid.Empty && stored.All(e => e.Id != targetEventId))
+        if (targetEventId != Guid.Empty)
         {
-            return CorrectionOutcome.Rejected(
-                400,
-                "unknown_target_event",
-                $"Target event '{targetEventId}' is not in stream '{streamName}'.");
+            var targetIndex = stored.ToList().FindIndex(e => e.Id == targetEventId);
+            if (targetIndex < 0)
+            {
+                return CorrectionOutcome.Rejected(
+                    400,
+                    "unknown_target_event",
+                    $"Target event '{targetEventId}' is not in stream '{streamName}'.");
+            }
+
+            var target = stored[targetIndex];
+            var expectedType = request.Kind switch
+            {
+                "clockin" => nameof(ClockedIn),
+                "errandout" => nameof(ErrandStarted),
+                "errandback" => nameof(ErrandEnded),
+                "clockout" => nameof(ClockedOut),
+                _ => "",
+            };
+            if (target.Type != expectedType)
+            {
+                return CorrectionOutcome.Rejected(
+                    400,
+                    "target_kind_mismatch",
+                    $"Correction kind '{request.Kind}' cannot target event type '{target.Type}'.");
+            }
+
+            if (request.Kind is "errandout" or "errandback"
+                && stored.Skip(targetIndex + 1).Any(e =>
+                    e.Type == nameof(ErrandStarted)
+                    || e.Type == nameof(PunchCorrected)
+                        && EventSerializer.Deserialize(e.Type, e.Payload) is PunchCorrected laterCorrection
+                        && laterCorrection.Kind == "errandout"
+                        && laterCorrection.TargetEventId == Guid.Empty))
+            {
+                return CorrectionOutcome.Rejected(
+                    409,
+                    "correction_target_not_latest",
+                    "Only the latest errand can be corrected by this endpoint.");
+            }
         }
 
         var aggregate = AttendanceAggregate.FromEvents(existingEvents);
+        var schoolConfig = await db.SchoolConfig
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == SchoolConfigRow.SingletonId, ct);
+        var intendedTime = SchoolTime.Normalize(
+            request.IntendedTime,
+            schoolConfig?.TimeZoneId ?? SchoolTime.DefaultTimeZoneId);
+        if (DateOnly.FromDateTime(intendedTime.DateTime) != date)
+        {
+            return CorrectionOutcome.Rejected(
+                422,
+                "intended_time_out_of_day",
+                $"IntendedTime must fall on {date:yyyy-MM-dd} in the school time zone.");
+        }
+
+        if (intendedTime > DateTimeOffset.UtcNow)
+        {
+            return CorrectionOutcome.Rejected(
+                422,
+                "intended_time_in_future",
+                "IntendedTime cannot be in the future.");
+        }
+
         var decision = aggregate.Decide(new CorrectPunchCommand(
             targetEventId,
             request.Kind,
-            request.IntendedTime,
+            intendedTime,
             request.Reason.Trim(),
             correctedBy));
         if (!decision.IsSuccess)
@@ -148,7 +205,8 @@ public sealed class CorrectionCommandHandler(
                 DateTimeOffset.UtcNow,
                 correctedBy,
                 deviceId: null,
-                ct);
+                clockSkewed: false,
+                ct: ct);
         }
         catch (ConcurrencyException ex)
         {

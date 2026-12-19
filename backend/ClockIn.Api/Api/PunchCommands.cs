@@ -40,6 +40,8 @@ public sealed class PunchCommandHandler(
     IConfiguration configuration)
 {
     private const string KioskActor = "kiosk";
+    public const int MaxPhotoBytes = 5 * 1024 * 1024;
+    private static readonly TimeSpan ClockSkewThreshold = TimeSpan.FromMinutes(5);
 
     public async Task<PunchOutcome> HandleAsync(PunchRequest request, CancellationToken ct)
     {
@@ -83,7 +85,14 @@ public sealed class PunchCommandHandler(
             return PunchOutcome.Rejected(404, "unknown_ec", $"Unknown EC number '{ecNumber}'.");
         }
 
-        var date = DateOnly.FromDateTime(request.OccurredAt.Date);
+        var config = await db.SchoolConfig
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == SchoolConfigRow.SingletonId, ct);
+        var timeZoneId = config?.TimeZoneId ?? SchoolTime.DefaultTimeZoneId;
+        var occurredAt = SchoolTime.Normalize(request.OccurredAt, timeZoneId);
+        var receivedAt = DateTimeOffset.UtcNow;
+        var clockSkewed = (receivedAt - request.OccurredAt).Duration() > ClockSkewThreshold;
+        var date = DateOnly.FromDateTime(occurredAt.DateTime);
         var streamName = new AttendanceStreamId(ecNumber, date).Value;
 
         var stored = await eventStore.ReadStreamAsync(streamName, ct);
@@ -102,6 +111,27 @@ public sealed class PunchCommandHandler(
             }
         }
 
+        if (request.Photo is { Length: > 0 } photo)
+        {
+            if (request.Kind != "clockin")
+            {
+                return PunchOutcome.Rejected(400, "photo_not_allowed", "Photo is only accepted for clockin.");
+            }
+
+            if (photo.Length > MaxPhotoBytes)
+            {
+                return PunchOutcome.Rejected(
+                    StatusCodes.Status413RequestEntityTooLarge,
+                    "photo_too_large",
+                    $"Photo must not exceed {MaxPhotoBytes} bytes.");
+            }
+
+            if (!await IsValidImageAsync(photo, ct))
+            {
+                return PunchOutcome.Rejected(400, "invalid_photo", "Photo must be a valid JPEG, PNG, or WebP image.");
+            }
+        }
+
         string? photoKey = null;
         if (request.Kind == "clockin" && request.Photo is { Length: > 0 })
         {
@@ -110,10 +140,10 @@ public sealed class PunchCommandHandler(
 
         object command = request.Kind switch
         {
-            "clockin" => new ClockInCommand(request.OccurredAt, photoKey, request.DeviceId),
-            "errandout" => new StartErrandCommand(request.Reason!.Trim(), request.OccurredAt),
-            "errandback" => new EndErrandCommand(request.OccurredAt),
-            "clockout" => new ClockOutCommand(request.OccurredAt),
+            "clockin" => new ClockInCommand(occurredAt, photoKey, request.DeviceId),
+            "errandout" => new StartErrandCommand(request.Reason!.Trim(), occurredAt),
+            "errandback" => new EndErrandCommand(occurredAt),
+            "clockout" => new ClockOutCommand(occurredAt),
             _ => throw new InvalidOperationException($"Unhandled punch kind '{request.Kind}'."),
         };
 
@@ -147,9 +177,10 @@ public sealed class PunchCommandHandler(
                     expectedVersion,
                     serialized,
                     request.CommandId,
-                    request.OccurredAt,
+                    occurredAt,
                     KioskActor,
                     request.DeviceId,
+                    clockSkewed,
                     ct);
             }
             catch (ConcurrencyException ex)
@@ -226,6 +257,99 @@ public sealed class PunchCommandHandler(
         return Path.Combine(webRoot, "uploads");
     }
 
+    internal static async Task<bool> IsValidImageAsync(IFormFile photo, CancellationToken ct)
+    {
+        var contentType = GetImageContentType(photo);
+        var header = new byte[16];
+        await using var stream = photo.OpenReadStream();
+        var bytesRead = 0;
+        while (bytesRead < header.Length)
+        {
+            var read = await stream.ReadAsync(header.AsMemory(bytesRead), ct);
+            if (read == 0)
+            {
+                break;
+            }
+
+            bytesRead += read;
+        }
+
+        if (contentType.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase))
+        {
+            if (bytesRead < header.Length
+                || header[0] != 0xFF
+                || header[1] != 0xD8
+                || header[2] != 0xFF
+                || !stream.CanSeek)
+            {
+                return false;
+            }
+
+            stream.Seek(-2, SeekOrigin.End);
+            var trailer = new byte[2];
+            var isValid = await ReadExactlyAsync(stream, trailer, ct)
+                && trailer[0] == 0xFF
+                && trailer[1] == 0xD9;
+            stream.Seek(0, SeekOrigin.Begin);
+            return isValid;
+        }
+
+        if (contentType.Equals("image/png", StringComparison.OrdinalIgnoreCase))
+        {
+            if (bytesRead < header.Length
+                || !header.AsSpan(0, 8).SequenceEqual(
+                    new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })
+                || !header.AsSpan(12, 4).SequenceEqual(new byte[] { 0x49, 0x48, 0x44, 0x52 })
+                || !stream.CanSeek
+                || photo.Length < 12)
+            {
+                return false;
+            }
+
+            stream.Seek(-12, SeekOrigin.End);
+            var trailer = new byte[12];
+            var isValid = await ReadExactlyAsync(stream, trailer, ct)
+                && trailer.AsSpan(0, 4).SequenceEqual(new byte[4])
+                && trailer.AsSpan(4, 4).SequenceEqual(new byte[] { 0x49, 0x45, 0x4E, 0x44 });
+            stream.Seek(0, SeekOrigin.Begin);
+            return isValid;
+        }
+
+        if (contentType.Equals("image/webp", StringComparison.OrdinalIgnoreCase)
+            && bytesRead >= header.Length
+            && stream.CanSeek
+            && photo.Length >= 20
+            && header.AsSpan(0, 4).SequenceEqual(new byte[] { 0x52, 0x49, 0x46, 0x46 })
+            && header.AsSpan(8, 4).SequenceEqual(new byte[] { 0x57, 0x45, 0x42, 0x50 })
+            && BitConverter.ToUInt32(header, 4) == photo.Length - 8)
+        {
+            if (stream.CanSeek)
+            {
+                stream.Seek(0, SeekOrigin.Begin);
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static async Task<bool> ReadExactlyAsync(
+        Stream stream,
+        byte[] buffer,
+        CancellationToken ct)
+    {
+        try
+        {
+            await stream.ReadExactlyAsync(buffer.AsMemory(), ct);
+            return true;
+        }
+        catch (EndOfStreamException)
+        {
+            return false;
+        }
+    }
+
     private async Task<string> SavePhotoAsync(IFormFile photo, string photoKey, CancellationToken ct)
     {
         var directory = GetUploadsDirectory();
@@ -243,15 +367,20 @@ public sealed class PunchCommandHandler(
 
     private static string BuildPhotoKey(IFormFile photo)
     {
-        var extension = Path.GetExtension(photo.FileName);
-        if (string.IsNullOrWhiteSpace(extension)
-            || extension.Length > 10
-            || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.'))
+        var extension = GetImageContentType(photo).ToLowerInvariant() switch
         {
-            extension = "";
-        }
+            "image/jpeg" => ".jpg",
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            _ => "",
+        };
 
-        return $"{Guid.CreateVersion7():N}{extension.ToLowerInvariant()}";
+        return $"{Guid.CreateVersion7():N}{extension}";
+    }
+
+    private static string GetImageContentType(IFormFile photo)
+    {
+        return photo.ContentType.Split(';', 2)[0].Trim();
     }
 
     private static void DeletePhoto(string? path)

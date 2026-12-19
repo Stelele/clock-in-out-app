@@ -21,6 +21,7 @@ public sealed class SchoolAggregate
     public TimeOnly LateThreshold { get; private set; } = DefaultLateThreshold;
     public TimeOnly ClockOutTime { get; private set; } = DefaultClockOutTime;
     public string WorkDays { get; private set; } = DefaultWorkDays;
+    public string TimeZoneId { get; private set; } = SchoolTime.DefaultTimeZoneId;
     public IReadOnlyDictionary<DateOnly, string> NonWorkingDays => _nonWorkingDays;
 
     public static SchoolAggregate FromEvents(IEnumerable<object> events)
@@ -41,7 +42,8 @@ public sealed class SchoolAggregate
         TimeOnly clockInWindowEnd,
         TimeOnly lateThreshold,
         TimeOnly clockOutTime,
-        string workDays)
+        string workDays,
+        string timeZoneId = SchoolTime.DefaultTimeZoneId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workDays);
         if (clockInWindowStart >= clockInWindowEnd)
@@ -58,12 +60,23 @@ public sealed class SchoolAggregate
                 "Late threshold must fall within the clock-in window.");
         }
 
+        if (string.IsNullOrWhiteSpace(timeZoneId)
+            || !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
+        {
+            throw new ArgumentException(
+                $"Unknown time zone '{timeZoneId}'.",
+                nameof(timeZoneId));
+        }
+
         var evt = new SchoolConfigured(
             clockInWindowStart,
             clockInWindowEnd,
             lateThreshold,
             clockOutTime,
-            workDays);
+            workDays)
+        {
+            TimeZoneId = timeZoneId,
+        };
         Apply(evt);
         return evt;
     }
@@ -89,6 +102,7 @@ public sealed class SchoolAggregate
                 LateThreshold = configured.LateThreshold;
                 ClockOutTime = configured.ClockOutTime;
                 WorkDays = configured.WorkDays;
+                TimeZoneId = configured.TimeZoneId;
                 break;
 
             case NonWorkingDayMarked marked:

@@ -17,6 +17,7 @@ public sealed class EventStore(AppDbContext db)
         DateTimeOffset occurredAt,
         string? actor,
         string? deviceId,
+        bool clockSkewed,
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
@@ -42,7 +43,7 @@ public sealed class EventStore(AppDbContext db)
         }
 
         var metadata = JsonSerializer.Serialize(
-            new { commandId, occurredAt, actor, deviceId },
+            new { commandId, occurredAt, actor, deviceId, clockSkewed },
             JsonOptions);
         var receivedAt = DateTimeOffset.UtcNow;
         var newEvents = events

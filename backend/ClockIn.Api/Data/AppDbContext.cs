@@ -1,4 +1,5 @@
 using ClockIn.Api.EventStore;
+using ClockIn.Api.Domain;
 using ClockIn.Api.Projections;
 using Microsoft.EntityFrameworkCore;
 
@@ -92,6 +93,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             .HasColumnType("TEXT")
             .IsRequired();
         schoolConfig.Property(c => c.WorkDays).HasColumnName("work_days").HasColumnType("TEXT").IsRequired();
+        schoolConfig.Property(c => c.TimeZoneId)
+            .HasColumnName("time_zone_id")
+            .HasColumnType("TEXT")
+            .HasDefaultValue(SchoolTime.DefaultTimeZoneId)
+            .IsRequired();
 
         var nonWorkingDays = modelBuilder.Entity<NonWorkingDayRow>();
         nonWorkingDays.ToTable("non_working_days");

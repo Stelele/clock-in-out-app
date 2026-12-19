@@ -61,6 +61,7 @@ const DEFAULT_RESET_DELAY_MS = 2400
 const UNKNOWN_EC_MESSAGE = 'EC not found — check with the office.'
 const UNREACHABLE_MESSAGE = "Couldn't reach the server — try again"
 const QUEUED_MESSAGE = 'Saved offline — will sync when online'
+const STATUSES_REQUIRING_STAFF_REFRESH = new Set<number>([404, 409, 422])
 
 const SUCCESS_COPY: Record<PunchKind, { title: string; bye: string }> = {
   clockin: { title: 'Clocked in', bye: 'Have a good day' },
@@ -284,10 +285,12 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
     const commandId = uuidv7()
 
     let photoBlob: Blob | null = null
-    try {
-      photoBlob = await capturePhoto()
-    } catch {
-      photoBlob = null
+    if (kind === 'clockin') {
+      try {
+        photoBlob = await capturePhoto()
+      } catch {
+        photoBlob = null
+      }
     }
     if (sequence !== requestSequence) {
       return
@@ -311,7 +314,7 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
     }
 
     try {
-      const { data, error: punchError } = await getApiClient().POST('/api/punches', {
+      const { data, error: punchError, response } = await getApiClient().POST('/api/punches', {
         body: {
           commandId,
           ecNumber: staff.ecNumber,
@@ -326,10 +329,28 @@ export const usePunch = (options: UsePunchOptions = {}): UsePunchReturn => {
       }
 
       if (punchError !== undefined || data === undefined) {
-        notifyError(punchError?.message ?? UNREACHABLE_MESSAGE)
-        // The rejection may mean our status is stale (e.g. punched on another device),
-        // so refresh from the server before offering another action.
-        await resolveEc(staff.ecNumber)
+        const status = response?.status ?? 0
+        // A missing response is ambiguous: the server may have applied the punch.
+        // Queue with the same commandId so the retry is idempotent.
+        const retryable = status === 0 || status >= 500 || status === 408 || status === 429
+        if (retryable) {
+          await queuePunch(command, kind, occurredAt, sequence)
+          return
+        }
+
+        const message = punchError?.message
+          ?? (status >= 400
+            ? 'The server rejected the punch.'
+            : 'We could not confirm the punch. Check attendance before retrying.')
+        notifyError(message)
+        if (STATUSES_REQUIRING_STAFF_REFRESH.has(status)) {
+          // The rejection may mean our status is stale (e.g. punched on another device),
+          // so refresh from the server before offering another action.
+          await resolveEc(staff.ecNumber)
+        } else {
+          error.value = message
+          state.value = 'recognised'
+        }
         return
       }
 

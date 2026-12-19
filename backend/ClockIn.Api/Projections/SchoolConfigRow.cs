@@ -1,3 +1,5 @@
+using ClockIn.Api.Domain;
+
 namespace ClockIn.Api.Projections;
 
 public sealed class SchoolConfigRow
@@ -10,4 +12,5 @@ public sealed class SchoolConfigRow
     public TimeOnly LateThreshold { get; set; }
     public TimeOnly ClockOutTime { get; set; }
     public string WorkDays { get; set; } = "";
+    public string TimeZoneId { get; set; } = SchoolTime.DefaultTimeZoneId;
 }

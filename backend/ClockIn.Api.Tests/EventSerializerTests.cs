@@ -69,6 +69,34 @@ public class EventSerializerTests
     }
 
     [Fact]
+    public void Deserialize_legacy_school_configuration_uses_default_time_zone()
+    {
+        var configured = Assert.IsType<SchoolConfigured>(EventSerializer.Deserialize(
+            "SchoolConfigured",
+            """
+            {
+              "ClockInWindowStart": "07:00",
+              "ClockInWindowEnd": "08:00",
+              "LateThreshold": "07:30",
+              "ClockOutTime": "16:30",
+              "WorkDays": "Mon,Tue,Wed,Thu,Fri"
+            }
+            """));
+
+        Assert.Equal("Africa/Harare", configured.TimeZoneId);
+    }
+
+    [Fact]
+    public void School_time_falls_back_to_default_for_unknown_persisted_zone()
+    {
+        var timestamp = new DateTimeOffset(2026, 12, 19, 5, 45, 0, TimeSpan.Zero);
+
+        var normalized = ClockIn.Api.Domain.SchoolTime.Normalize(timestamp, "Not/A_Real_Zone");
+
+        Assert.Equal(timestamp.ToOffset(TimeSpan.FromHours(2)), normalized);
+    }
+
+    [Fact]
     public void Serialize_unknown_type_throws_unknown_event_type_exception()
     {
         Assert.Throws<UnknownEventTypeException>(() =>

@@ -111,11 +111,33 @@ public class CorrectionTests : IDisposable
     }
 
     [Fact]
+    public async Task Corrected_missing_clock_in_is_used_to_reject_a_duplicate_clock_in()
+    {
+        using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
+        var correction = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            ecNumber = "00312",
+            date = "2026-12-19",
+            kind = "clockin",
+            intendedTime = IntendedClockIn,
+            reason = "Forgot to clock in",
+        });
+        Assert.Equal(HttpStatusCode.OK, correction.StatusCode);
+
+        var duplicate = await PostPunchAsync(client, IntendedClockIn.AddMinutes(1));
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("already_clocked_in", await ReadErrorCodeAsync(duplicate));
+    }
+
+    [Fact]
     public async Task Correcting_missing_clock_in_after_late_threshold_marks_day_late()
     {
         using var client = _factory.CreateClient();
         await TestAuth.AuthenticateAsync(client);
-        var lateIntendedTime = new DateTimeOffset(2026, 12, 19, 7, 45, 0, TimeSpan.FromHours(2));
+        var lateIntendedTime = new DateTimeOffset(2026, 12, 19, 5, 45, 0, TimeSpan.Zero);
 
         var response = await PostCorrectionAsync(client, new
         {
@@ -136,6 +158,7 @@ public class CorrectionTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var board = await db.TodayBoard.SingleAsync();
         Assert.True(board.IsLate);
+        Assert.Equal(lateIntendedTime.ToOffset(TimeSpan.FromHours(2)), board.ClockedInAt);
         Assert.Equal(AttendanceState.In, board.Status);
         var stats = await db.StaffStats.SingleAsync();
         Assert.Equal(1, stats.LateCount);
@@ -145,6 +168,173 @@ public class CorrectionTests : IDisposable
         var row = Assert.Single(Assert.IsType<List<SheetRowDto>>(sheetRows));
         Assert.Equal("Late", row.Status);
         Assert.Equal("corrected", row.Remarks);
+    }
+
+    [Fact]
+    public async Task Correction_rejects_intended_time_that_normalizes_to_another_school_day()
+    {
+        using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
+
+        var response = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            ecNumber = "00312",
+            date = "2026-12-19",
+            kind = "clockin",
+            intendedTime = new DateTimeOffset(2026, 12, 19, 23, 30, 0, TimeSpan.Zero),
+            reason = "Forgot to clock in",
+        });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("intended_time_out_of_day", await ReadErrorCodeAsync(response));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.Events.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Correction_rejects_intended_time_in_the_future()
+    {
+        using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
+        var intendedTime = DateTimeOffset.UtcNow.AddDays(1);
+        var localTime = SchoolTime.Normalize(intendedTime, SchoolTime.DefaultTimeZoneId);
+
+        var response = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            ecNumber = "00312",
+            date = localTime.ToString("yyyy-MM-dd"),
+            kind = "clockin",
+            intendedTime,
+            reason = "Future clock-in",
+        });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("intended_time_in_future", await ReadErrorCodeAsync(response));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.Events.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Correction_rejects_target_event_of_a_different_punch_kind()
+    {
+        using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
+        var punchResponse = await PostPunchAsync(client, IntendedClockIn);
+        var punch = await punchResponse.Content.ReadFromJsonAsync<PunchResponseDto>();
+        Assert.NotNull(punch);
+
+        var response = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            targetEventId = punch!.PunchId,
+            ecNumber = "00312",
+            date = "2026-12-19",
+            kind = "clockout",
+            intendedTime = IntendedClockIn.AddHours(9),
+            reason = "Wrong target kind",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("target_kind_mismatch", await ReadErrorCodeAsync(response));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Single(await db.Events.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Correcting_both_ends_of_the_latest_errand_is_allowed()
+    {
+        using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
+        var clockInResponse = await PostPunchAsync(client, IntendedClockIn);
+        Assert.Equal(HttpStatusCode.OK, clockInResponse.StatusCode);
+
+        var errandOutAt = IntendedClockIn.AddHours(3);
+        var errandOutResponse = await PostPunchAsync(client, "errandout", errandOutAt, "hospital");
+        Assert.Equal(HttpStatusCode.OK, errandOutResponse.StatusCode);
+        var errandOut = await errandOutResponse.Content.ReadFromJsonAsync<PunchResponseDto>();
+        Assert.NotNull(errandOut);
+
+        var errandBackAt = errandOutAt.AddMinutes(30);
+        var errandBackResponse = await PostPunchAsync(client, "errandback", errandBackAt);
+        Assert.Equal(HttpStatusCode.OK, errandBackResponse.StatusCode);
+        var errandBack = await errandBackResponse.Content.ReadFromJsonAsync<PunchResponseDto>();
+        Assert.NotNull(errandBack);
+
+        var correctedOutAt = errandOutAt.AddMinutes(-5);
+        var correctOut = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            targetEventId = errandOut!.PunchId,
+            ecNumber = "00312",
+            date = "2026-12-19",
+            kind = "errandout",
+            intendedTime = correctedOutAt,
+            reason = "Kiosk timestamp was late",
+        });
+        Assert.Equal(HttpStatusCode.OK, correctOut.StatusCode);
+
+        var correctedBackAt = errandBackAt.AddMinutes(5);
+        var correctBack = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            targetEventId = errandBack!.PunchId,
+            ecNumber = "00312",
+            date = "2026-12-19",
+            kind = "errandback",
+            intendedTime = correctedBackAt,
+            reason = "Return timestamp was early",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, correctBack.StatusCode);
+        var responseBody = await correctBack.Content.ReadFromJsonAsync<CorrectionResponseDto>();
+        Assert.NotNull(responseBody);
+        Assert.Equal("In", responseBody!.Status);
+    }
+
+    [Fact]
+    public async Task Correction_rejects_targeting_an_errand_before_a_later_errand()
+    {
+        using var client = _factory.CreateClient();
+        await TestAuth.AuthenticateAsync(client);
+        Assert.Equal(HttpStatusCode.OK, (await PostPunchAsync(client, IntendedClockIn)).StatusCode);
+
+        var firstOutAt = IntendedClockIn.AddHours(2);
+        var firstOut = await PostPunchAsync(client, "errandout", firstOutAt, "hospital");
+        Assert.Equal(HttpStatusCode.OK, firstOut.StatusCode);
+        var firstBack = await PostPunchAsync(client, "errandback", firstOutAt.AddMinutes(30));
+        var firstBackBody = await firstBack.Content.ReadFromJsonAsync<PunchResponseDto>();
+        var firstBackPunchId = firstBackBody?.PunchId
+            ?? throw new InvalidOperationException("The errand-back response had no body.");
+
+        var secondOutAt = firstOutAt.AddHours(1);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await PostPunchAsync(client, "errandout", secondOutAt, "school")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await PostPunchAsync(client, "errandback", secondOutAt.AddMinutes(30))).StatusCode);
+
+        var correction = await PostCorrectionAsync(client, new
+        {
+            commandId = Guid.CreateVersion7(),
+            targetEventId = firstBackPunchId,
+            ecNumber = "00312",
+            date = "2026-12-19",
+            kind = "errandback",
+            intendedTime = firstOutAt.AddMinutes(25),
+            reason = "Correct earlier errand",
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, correction.StatusCode);
+        Assert.Equal("correction_target_not_latest", await ReadErrorCodeAsync(correction));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(5, await db.Events.CountAsync());
     }
 
     [Fact]
@@ -199,10 +389,10 @@ public class CorrectionTests : IDisposable
         Assert.Equal(originalEventId, correction.TargetEventId);
         Assert.Equal(correctedTime, correction.IntendedTime);
 
-        // Replaying the stream leaves the original event untouched; the correction is additive.
+        // Replaying the stream leaves the original event untouched while exposing corrected state.
         var replayed = AttendanceAggregate.FromEvents(events);
         Assert.Equal(AttendanceState.In, replayed.State);
-        Assert.Equal(originalClockInAt, replayed.ClockedInAt);
+        Assert.Equal(correctedTime, replayed.ClockedInAt);
 
         var board = await db.TodayBoard.SingleAsync();
         Assert.Equal(correctedTime, board.ClockedInAt);
@@ -332,12 +522,26 @@ public class CorrectionTests : IDisposable
         HttpClient client,
         DateTimeOffset occurredAt)
     {
+        return await PostPunchAsync(client, "clockin", occurredAt);
+    }
+
+    private static async Task<HttpResponseMessage> PostPunchAsync(
+        HttpClient client,
+        string kind,
+        DateTimeOffset occurredAt,
+        string? reason = null)
+    {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(Guid.CreateVersion7().ToString()), "CommandId");
         form.Add(new StringContent("00312"), "EcNumber");
-        form.Add(new StringContent("clockin"), "Kind");
+        form.Add(new StringContent(kind), "Kind");
         form.Add(new StringContent(occurredAt.ToString("O")), "OccurredAt");
         form.Add(new StringContent("kiosk-01"), "DeviceId");
+        if (reason is not null)
+        {
+            form.Add(new StringContent(reason), "Reason");
+        }
+
         return await client.PostAsync("/api/punches", form);
     }
 

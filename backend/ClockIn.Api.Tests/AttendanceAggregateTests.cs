@@ -247,8 +247,32 @@ public class AttendanceAggregateTests
     }
 
     [Fact]
-    public void Replay_ignores_punch_corrections()
+    public void Replay_applies_missing_clock_in_correction_to_effective_state()
     {
+        var intendedClockIn = ClockInAt.AddMinutes(5);
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new PunchCorrected(
+                Guid.Empty,
+                "clockin",
+                intendedClockIn,
+                "Corrected",
+                "head@school"),
+        ]);
+
+        Assert.Equal(AttendanceState.In, aggregate.State);
+        Assert.Equal(intendedClockIn, aggregate.ClockedInAt);
+        Assert.Null(aggregate.ClockedOutAt);
+
+        var nextClockIn = aggregate.Decide(new ClockInCommand(ClockOutAt));
+        Assert.False(nextClockIn.IsSuccess);
+        Assert.Equal("already_clocked_in", nextClockIn.Error?.Code);
+    }
+
+    [Fact]
+    public void Replay_applies_clock_out_correction_to_effective_timestamp()
+    {
+        var correctedClockOut = ClockOutAt.AddMinutes(-10);
         var aggregate = AttendanceAggregate.FromEvents(
         [
             new ClockedIn(ClockInAt, null, null),
@@ -256,14 +280,216 @@ public class AttendanceAggregateTests
             new PunchCorrected(
                 Guid.CreateVersion7(),
                 "clockout",
-                ClockOutAt.AddMinutes(-10),
+                correctedClockOut,
                 "Corrected",
                 "head@school"),
         ]);
 
         Assert.Equal(AttendanceState.Done, aggregate.State);
-        Assert.Equal(ClockInAt, aggregate.ClockedInAt);
-        Assert.Equal(ClockOutAt, aggregate.ClockedOutAt);
+        Assert.Equal(correctedClockOut, aggregate.ClockedOutAt);
+    }
+
+    [Fact]
+    public void Decide_rejects_clock_in_correction_after_clock_out()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ClockedOut(ClockOutAt),
+        ]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.CreateVersion7(),
+            "clockin",
+            ClockOutAt.AddMinutes(1),
+            "Corrected time",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Replay_legacy_errand_back_correction_before_errand_out_does_not_wedge_attendance()
+    {
+        var correctedBackAt = ErrandOutAt.AddMinutes(-1);
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ErrandStarted("hospital", ErrandOutAt),
+            new PunchCorrected(
+                Guid.CreateVersion7(),
+                "errandback",
+                correctedBackAt,
+                "Legacy correction",
+                "head@school"),
+        ]);
+
+        Assert.Equal(AttendanceState.In, aggregate.State);
+        Assert.Equal(correctedBackAt, Assert.Single(aggregate.Errands).EndedAt);
+        Assert.True(aggregate.Decide(
+            new StartErrandCommand("school", ClockOutAt.AddHours(-1))).IsSuccess);
+    }
+
+    [Fact]
+    public void Decide_rejects_errand_back_correction_without_an_open_errand()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.Empty,
+            "errandback",
+            ErrandBackAt,
+            "Missing errand",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Decide_rejects_targeted_errand_back_correction_when_no_errand_exists()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.CreateVersion7(),
+            "errandback",
+            ErrandBackAt,
+            "No errand exists",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Decide_rejects_targeted_errand_out_correction_when_no_errand_exists()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.CreateVersion7(),
+            "errandout",
+            ErrandOutAt,
+            "Corrected errand start",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Decide_rejects_clock_in_correction_inside_an_earlier_errand()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ErrandStarted("hospital", ErrandOutAt),
+            new ErrandEnded(ErrandBackAt),
+            new ErrandStarted("school", ClockOutAt.AddHours(-2)),
+            new ErrandEnded(ClockOutAt.AddHours(-1)),
+        ]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.CreateVersion7(),
+            "clockin",
+            ErrandOutAt.AddMinutes(15),
+            "Incorrect clock-in",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Decide_rejects_missing_clock_out_when_day_has_no_clock_in()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.Empty,
+            "clockout",
+            ClockOutAt,
+            "No clock-in recorded",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Decide_rejects_missing_clock_in_correction_when_clock_in_already_exists()
+    {
+        var aggregate = AttendanceAggregate.FromEvents([new ClockedIn(ClockInAt, null, null)]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.Empty,
+            "clockin",
+            ClockInAt.AddMinutes(-5),
+            "Duplicate missing clock-in",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Decide_rejects_missing_clock_out_correction_when_clock_out_already_exists()
+    {
+        var aggregate = AttendanceAggregate.FromEvents(
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ClockedOut(ClockOutAt),
+        ]);
+
+        var result = aggregate.Decide(new CorrectPunchCommand(
+            Guid.Empty,
+            "clockout",
+            ClockOutAt.AddMinutes(-5),
+            "Duplicate missing clock-out",
+            "head@school"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_correction_time", result.Error?.Code);
+    }
+
+    [Fact]
+    public void Replay_missing_errand_out_correction_appends_a_new_errand_period()
+    {
+        var firstErrandBackAt = ErrandBackAt;
+        var missingErrandOutAt = firstErrandBackAt.AddMinutes(20);
+        object[] events =
+        [
+            new ClockedIn(ClockInAt, null, null),
+            new ErrandStarted("hospital", ErrandOutAt),
+            new ErrandEnded(firstErrandBackAt),
+        ];
+        var aggregate = AttendanceAggregate.FromEvents(events);
+
+        var decision = aggregate.Decide(new CorrectPunchCommand(
+            Guid.Empty,
+            "errandout",
+            missingErrandOutAt,
+            "Forgot to record errand out",
+            "head@school"));
+
+        Assert.True(decision.IsSuccess);
+        var replayed = AttendanceAggregate.FromEvents(events.Concat(decision.Events));
+
+        Assert.Equal(AttendanceState.Errand, replayed.State);
+        Assert.Collection(
+            replayed.Errands,
+            first =>
+            {
+                Assert.Equal(ErrandOutAt, first.StartedAt);
+                Assert.Equal(firstErrandBackAt, first.EndedAt);
+            },
+            second =>
+            {
+                Assert.Equal(missingErrandOutAt, second.StartedAt);
+                Assert.Null(second.EndedAt);
+            });
     }
 
     [Fact]

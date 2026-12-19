@@ -24,6 +24,10 @@ public sealed record SchoolConfigured(
     TimeOnly ClockInWindowEnd,
     TimeOnly LateThreshold,
     TimeOnly ClockOutTime,
-    string WorkDays);
+    string WorkDays)
+{
+    public const string DefaultTimeZoneId = "Africa/Harare";
+    public string TimeZoneId { get; init; } = DefaultTimeZoneId;
+}
 
 public sealed record NonWorkingDayMarked(DateOnly Date, string Kind);

@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ClockIn.Api.Api;
 using ClockIn.Api.Data;
 using ClockIn.Api.Domain;
 using ClockIn.Api.Events;
 using ClockIn.Api.Projections;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +18,35 @@ namespace ClockIn.Api.Tests;
 
 public class PunchApiTests : IDisposable
 {
+    private sealed class ChunkingFormFile(byte[] contents) : IFormFile
+    {
+        public string ContentType => "image/png";
+        public string ContentDisposition => "";
+        public IHeaderDictionary Headers { get; } = new HeaderDictionary();
+        public string Name => "Photo";
+        public string FileName => "photo.png";
+        public long Length => contents.Length;
+
+        public Stream OpenReadStream() => new ChunkingStream(contents);
+
+        public void CopyTo(Stream target) => target.Write(contents);
+
+        public async Task CopyToAsync(Stream target, CancellationToken cancellationToken = default)
+        {
+            await target.WriteAsync(contents, cancellationToken);
+        }
+    }
+
+    private sealed class ChunkingStream(byte[] contents) : MemoryStream(contents)
+    {
+        public override ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            return base.ReadAsync(buffer[..Math.Min(buffer.Length, 1)], cancellationToken);
+        }
+    }
+
     private static readonly DateTimeOffset ClockInAt =
         new(2026, 12, 19, 7, 15, 0, TimeSpan.FromHours(2));
 
@@ -93,6 +124,55 @@ public class PunchApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Clockin_normalizes_utc_timestamp_to_school_time_before_day_and_lateness()
+    {
+        using var client = _factory.CreateClient();
+        var utcPunch = new DateTimeOffset(2026, 12, 19, 5, 45, 0, TimeSpan.Zero);
+
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            utcPunch);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Events.SingleAsync();
+        Assert.Equal("attendance-00312-2026-12-19", stored.StreamId);
+        var clockedIn = Assert.IsType<ClockedIn>(
+            EventSerializer.Deserialize(stored.Type, stored.Payload));
+        Assert.Equal(utcPunch.ToOffset(TimeSpan.FromHours(2)), clockedIn.OccurredAt);
+
+        var board = await db.TodayBoard.SingleAsync();
+        Assert.Equal(new DateOnly(2026, 12, 19), board.Date);
+        Assert.True(board.IsLate);
+    }
+
+    [Fact]
+    public async Task Punch_event_metadata_flags_large_clock_skew()
+    {
+        using var client = _factory.CreateClient();
+        var occurredAt = DateTimeOffset.UtcNow.AddMinutes(-10);
+
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            occurredAt);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Events.SingleAsync();
+        using var metadata = JsonDocument.Parse(stored.Metadata);
+        Assert.True(metadata.RootElement.GetProperty("clockSkewed").GetBoolean());
+    }
+
+    [Fact]
     public async Task Replaying_same_command_id_returns_200_same_punch_id_and_no_second_event()
     {
         using var client = _factory.CreateClient();
@@ -122,7 +202,12 @@ public class PunchApiTests : IDisposable
     {
         using var client = _factory.CreateClient();
         var commandId = Guid.CreateVersion7();
-        var winnerPhoto = new byte[] { 1, 2, 3 };
+        var winnerPhoto = new byte[]
+        {
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xFF, 0xD9,
+        };
         var loserPhoto = new byte[] { 9, 9, 9 };
 
         var first = await PostPunchAsync(
@@ -274,7 +359,12 @@ public class PunchApiTests : IDisposable
     public async Task Clockin_with_photo_stores_file_and_records_photo_key()
     {
         using var client = _factory.CreateClient();
-        var photoBytes = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02, 0x03 };
+        var photoBytes = new byte[]
+        {
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xFF, 0xD9,
+        };
 
         var response = await PostPunchAsync(
             client,
@@ -299,6 +389,179 @@ public class PunchApiTests : IDisposable
         Assert.Equal(photoBytes, await File.ReadAllBytesAsync(photoPath));
     }
 
+    [Fact]
+    public async Task Clockin_accepts_a_well_formed_png_photo()
+    {
+        using var client = _factory.CreateClient();
+        var photoBytes = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: photoBytes,
+            photoContentType: "image/png");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Events.SingleAsync();
+        var clockedIn = Assert.IsType<ClockedIn>(
+            EventSerializer.Deserialize(stored.Type, stored.Payload));
+        Assert.EndsWith(".png", clockedIn.PhotoKey);
+    }
+
+    [Fact]
+    public async Task Image_validation_fills_a_png_trailer_from_partial_stream_reads()
+    {
+        var photoBytes = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+
+        Assert.True(await PunchCommandHandler.IsValidImageAsync(
+            new ChunkingFormFile(photoBytes),
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Clockin_accepts_a_well_formed_webp_photo()
+    {
+        using var client = _factory.CreateClient();
+        var photoBytes = Convert.FromBase64String(
+            "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: photoBytes,
+            photoContentType: "image/webp");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Events.SingleAsync();
+        var clockedIn = Assert.IsType<ClockedIn>(
+            EventSerializer.Deserialize(stored.Type, stored.Payload));
+        Assert.EndsWith(".webp", clockedIn.PhotoKey);
+    }
+
+    [Fact]
+    public async Task Clockin_accepts_mime_parameters_and_uses_normalized_photo_extension()
+    {
+        using var client = _factory.CreateClient();
+        var photoBytes = new byte[]
+        {
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xFF, 0xD9,
+        };
+
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: photoBytes,
+            photoContentType: "image/jpeg; charset=binary");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Events.SingleAsync();
+        var clockedIn = Assert.IsType<ClockedIn>(
+            EventSerializer.Deserialize(stored.Type, stored.Payload));
+        Assert.EndsWith(".jpg", clockedIn.PhotoKey);
+    }
+
+    [Fact]
+    public async Task Clockin_rejects_non_image_photo_content_type()
+    {
+        using var client = _factory.CreateClient();
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: "not-an-image"u8.ToArray(),
+            photoContentType: "text/plain");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_photo", await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Clockin_rejects_image_content_type_when_file_signature_is_not_an_image()
+    {
+        using var client = _factory.CreateClient();
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: "not-an-image"u8.ToArray());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_photo", await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Clockin_rejects_truncated_jpeg_signature()
+    {
+        using var client = _factory.CreateClient();
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: [0xFF, 0xD8, 0xFF]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_photo", await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Non_clockin_punch_rejects_an_attached_photo()
+    {
+        using var client = _factory.CreateClient();
+        await PostPunchAsync(client, Guid.CreateVersion7(), "00312", "clockin", ClockInAt);
+
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockout",
+            ClockInAt.AddHours(9),
+            photo: [0xFF, 0xD8, 0xFF]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("photo_not_allowed", await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Clockin_rejects_photo_larger_than_size_cap()
+    {
+        using var client = _factory.CreateClient();
+        var response = await PostPunchAsync(
+            client,
+            Guid.CreateVersion7(),
+            "00312",
+            "clockin",
+            ClockInAt,
+            photo: new byte[5 * 1024 * 1024 + 1]);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("photo_too_large", await ReadErrorCodeAsync(response));
+    }
+
     private void SeedStaff(string ecNumber, string name, string position)
     {
         using var scope = _factory.Services.CreateScope();
@@ -321,7 +584,8 @@ public class PunchApiTests : IDisposable
         DateTimeOffset occurredAt,
         string? reason = null,
         string? deviceId = "kiosk-01",
-        byte[]? photo = null)
+        byte[]? photo = null,
+        string photoContentType = "image/jpeg")
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(commandId.ToString()), "CommandId");
@@ -341,7 +605,7 @@ public class PunchApiTests : IDisposable
         if (photo is not null)
         {
             var file = new ByteArrayContent(photo);
-            file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            file.Headers.ContentType = MediaTypeHeaderValue.Parse(photoContentType);
             form.Add(file, "Photo", "punch.jpg");
         }
 

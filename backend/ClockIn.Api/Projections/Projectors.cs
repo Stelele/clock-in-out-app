@@ -11,6 +11,7 @@ namespace ClockIn.Api.Projections;
 public sealed class Projectors(AppDbContext db)
 {
     private const int StatsWindowRecordedDays = 30;
+    private SchoolConfigRow? schoolConfigCache;
 
     public void Apply(object e) => ApplyCore(streamId: null, e);
 
@@ -114,7 +115,8 @@ public sealed class Projectors(AppDbContext db)
     private void ApplyClockedIn(string ecNumber, DateOnly date, ClockedIn clockedIn)
     {
         var config = LoadSchoolConfig();
-        var isLate = TimeOnly.FromTimeSpan(clockedIn.OccurredAt.TimeOfDay) > config.LateThreshold;
+        var occurredAt = SchoolTime.Normalize(clockedIn.OccurredAt, config.TimeZoneId);
+        var isLate = TimeOnly.FromDateTime(occurredAt.DateTime) > config.LateThreshold;
 
         var board = db.TodayBoard.Find(ecNumber, date);
         if (board is null)
@@ -129,7 +131,7 @@ public sealed class Projectors(AppDbContext db)
 
         board.Status = AttendanceState.In;
         board.IsLate = isLate;
-        board.ClockedInAt = clockedIn.OccurredAt;
+        board.ClockedInAt = occurredAt;
         board.ErrandStartedAt = null;
         board.ErrandEndedAt = null;
         board.ClockedOutAt = null;
@@ -139,24 +141,27 @@ public sealed class Projectors(AppDbContext db)
 
     private void ApplyErrandStarted(string ecNumber, DateOnly date, ErrandStarted errandStarted)
     {
+        var occurredAt = SchoolTime.Normalize(errandStarted.OccurredAt, LoadSchoolConfig().TimeZoneId);
         var board = FindTodayBoard(ecNumber, date, nameof(ErrandStarted));
         board.Status = AttendanceState.Errand;
-        board.ErrandStartedAt = errandStarted.OccurredAt;
+        board.ErrandStartedAt = occurredAt;
         board.ErrandEndedAt = null;
     }
 
     private void ApplyErrandEnded(string ecNumber, DateOnly date, ErrandEnded errandEnded)
     {
+        var occurredAt = SchoolTime.Normalize(errandEnded.OccurredAt, LoadSchoolConfig().TimeZoneId);
         var board = FindTodayBoard(ecNumber, date, nameof(ErrandEnded));
         board.Status = AttendanceState.In;
-        board.ErrandEndedAt = errandEnded.OccurredAt;
+        board.ErrandEndedAt = occurredAt;
     }
 
     private void ApplyClockedOut(string ecNumber, DateOnly date, ClockedOut clockedOut)
     {
+        var occurredAt = SchoolTime.Normalize(clockedOut.OccurredAt, LoadSchoolConfig().TimeZoneId);
         var board = FindTodayBoard(ecNumber, date, nameof(ClockedOut));
         board.Status = AttendanceState.Done;
-        board.ClockedOutAt = clockedOut.OccurredAt;
+        board.ClockedOutAt = occurredAt;
     }
 
     private void ApplyPunchCorrected(string ecNumber, DateOnly date, PunchCorrected corrected)
@@ -172,27 +177,37 @@ public sealed class Projectors(AppDbContext db)
             db.TodayBoard.Add(board);
         }
 
+        var config = LoadSchoolConfig();
+        var intendedTime = SchoolTime.Normalize(corrected.IntendedTime, config.TimeZoneId);
         switch (corrected.Kind.ToLowerInvariant())
         {
             case "clockin":
             {
-                var config = LoadSchoolConfig();
-                board.ClockedInAt = corrected.IntendedTime;
+                board.ClockedInAt = intendedTime;
                 board.IsLate =
-                    TimeOnly.FromTimeSpan(corrected.IntendedTime.TimeOfDay) > config.LateThreshold;
+                    TimeOnly.FromDateTime(intendedTime.DateTime) > config.LateThreshold;
                 break;
             }
 
             case "errandout":
-                board.ErrandStartedAt = corrected.IntendedTime;
+                if (corrected.TargetEventId == Guid.Empty)
+                {
+                    board.ErrandEndedAt = null;
+                }
+
+                board.ErrandStartedAt = intendedTime;
                 break;
 
             case "errandback":
-                board.ErrandEndedAt = corrected.IntendedTime;
+                if (board.ErrandStartedAt is not null)
+                {
+                    board.ErrandEndedAt = intendedTime;
+                }
+
                 break;
 
             case "clockout":
-                board.ClockedOutAt = corrected.IntendedTime;
+                board.ClockedOutAt = intendedTime;
                 break;
 
             default:
@@ -213,8 +228,7 @@ public sealed class Projectors(AppDbContext db)
             return AttendanceState.Done;
         }
 
-        if (board.ErrandStartedAt is { } errandStartedAt
-            && (board.ErrandEndedAt is null || board.ErrandEndedAt < errandStartedAt))
+        if (board.ErrandStartedAt is not null && board.ErrandEndedAt is null)
         {
             return AttendanceState.Errand;
         }
@@ -248,6 +262,8 @@ public sealed class Projectors(AppDbContext db)
         row.LateThreshold = configured.LateThreshold;
         row.ClockOutTime = configured.ClockOutTime;
         row.WorkDays = configured.WorkDays;
+        row.TimeZoneId = configured.TimeZoneId;
+        schoolConfigCache = row;
     }
 
     private void ApplyNonWorkingDay(NonWorkingDayMarked marked)
@@ -264,7 +280,14 @@ public sealed class Projectors(AppDbContext db)
 
     private SchoolConfigRow LoadSchoolConfig()
     {
-        return db.SchoolConfig.AsNoTracking().FirstOrDefault(c => c.Id == SchoolConfigRow.SingletonId)
+        if (schoolConfigCache is not null)
+        {
+            return schoolConfigCache;
+        }
+
+        schoolConfigCache = db.SchoolConfig
+            .AsNoTracking()
+            .FirstOrDefault(c => c.Id == SchoolConfigRow.SingletonId)
             ?? new SchoolConfigRow
             {
                 Id = SchoolConfigRow.SingletonId,
@@ -273,7 +296,9 @@ public sealed class Projectors(AppDbContext db)
                 LateThreshold = SchoolAggregate.DefaultLateThreshold,
                 ClockOutTime = SchoolAggregate.DefaultClockOutTime,
                 WorkDays = SchoolAggregate.DefaultWorkDays,
+                TimeZoneId = SchoolTime.DefaultTimeZoneId,
             };
+        return schoolConfigCache;
     }
 
     // "Last 30 workdays" = the staff member's last 30 recorded attendance days (days present in

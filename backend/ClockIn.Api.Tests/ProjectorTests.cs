@@ -138,6 +138,7 @@ public class ProjectorTests
         Assert.Equal(new TimeOnly(7, 30), aggregate.LateThreshold);
         Assert.Equal(new TimeOnly(16, 30), aggregate.ClockOutTime);
         Assert.Equal("Mon,Tue,Wed,Thu,Fri", aggregate.WorkDays);
+        Assert.Equal("Africa/Harare", aggregate.TimeZoneId);
         Assert.Empty(aggregate.NonWorkingDays);
     }
 
@@ -151,24 +152,30 @@ public class ProjectorTests
             new TimeOnly(8, 15),
             new TimeOnly(7, 45),
             new TimeOnly(16, 0),
-            "Mon,Tue,Wed,Thu");
+            "Mon,Tue,Wed,Thu",
+            "Asia/Kolkata");
 
         var expected = new SchoolConfigured(
             new TimeOnly(7, 15),
             new TimeOnly(8, 15),
             new TimeOnly(7, 45),
             new TimeOnly(16, 0),
-            "Mon,Tue,Wed,Thu");
+            "Mon,Tue,Wed,Thu")
+        {
+            TimeZoneId = "Asia/Kolkata",
+        };
         Assert.Equal(expected, evt);
         Assert.Equal(new TimeOnly(7, 15), aggregate.ClockInWindowStart);
         Assert.Equal(new TimeOnly(8, 15), aggregate.ClockInWindowEnd);
         Assert.Equal(new TimeOnly(7, 45), aggregate.LateThreshold);
         Assert.Equal(new TimeOnly(16, 0), aggregate.ClockOutTime);
         Assert.Equal("Mon,Tue,Wed,Thu", aggregate.WorkDays);
+        Assert.Equal("Asia/Kolkata", aggregate.TimeZoneId);
 
         var replayed = SchoolAggregate.FromEvents([evt]);
         Assert.Equal(new TimeOnly(7, 45), replayed.LateThreshold);
         Assert.Equal("Mon,Tue,Wed,Thu", replayed.WorkDays);
+        Assert.Equal("Asia/Kolkata", replayed.TimeZoneId);
     }
 
     [Fact]
@@ -183,6 +190,21 @@ public class ProjectorTests
                 new TimeOnly(7, 30),
                 new TimeOnly(16, 30),
                 "Mon,Tue,Wed,Thu,Fri"));
+    }
+
+    [Fact]
+    public void School_configure_rejects_unknown_time_zone_as_argument_error()
+    {
+        var aggregate = SchoolAggregate.FromEvents([]);
+
+        Assert.Throws<ArgumentException>(() =>
+            aggregate.ConfigureSchool(
+                new TimeOnly(7, 0),
+                new TimeOnly(8, 0),
+                new TimeOnly(7, 30),
+                new TimeOnly(16, 30),
+                "Mon,Tue,Wed,Thu,Fri",
+                "Not/A_Real_Zone"));
     }
 
     [Fact]
@@ -414,8 +436,11 @@ public class ProjectorTests
             new TimeOnly(8, 0),
             new TimeOnly(7, 15),
             new TimeOnly(16, 30),
-            "Mon,Tue,Wed,Thu,Fri"));
-        var afterThreshold = new DateTimeOffset(2026, 12, 19, 7, 20, 0, TimeSpan.FromHours(2));
+            "Mon,Tue,Wed,Thu,Fri")
+        {
+            TimeZoneId = "Asia/Kolkata",
+        });
+        var afterThreshold = new DateTimeOffset(2026, 12, 19, 1, 50, 0, TimeSpan.Zero);
 
         projectors.Apply(
             "attendance-00312-2026-12-19",
@@ -423,7 +448,11 @@ public class ProjectorTests
 
         var config = Assert.Single(test.Db.SchoolConfig.AsNoTracking().ToList());
         Assert.Equal(new TimeOnly(7, 15), config.LateThreshold);
+        Assert.Equal("Asia/Kolkata", config.TimeZoneId);
         Assert.True(Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList()).IsLate);
+        Assert.Equal(
+            afterThreshold.ToOffset(TimeSpan.FromHours(5.5)),
+            Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList()).ClockedInAt);
         Assert.Equal(1, Assert.Single(test.Db.StaffStats.AsNoTracking().ToList()).LateCount);
     }
 
@@ -507,6 +536,79 @@ public class ProjectorTests
         var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
         Assert.Equal(AttendanceState.Done, board.Status);
         Assert.Equal(ClockOutAt, board.ClockedOutAt);
+    }
+
+    [Fact]
+    public void Project_missing_errand_out_after_a_closed_errand_clears_previous_return_time()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        const string streamId = "attendance-00312-2026-12-19";
+        var firstErrandBackAt = ErrandBackAt;
+        var missingErrandOutAt = firstErrandBackAt.AddMinutes(20);
+
+        projectors.Apply(streamId, new ClockedIn(ClockInAt, null, null));
+        projectors.Apply(streamId, new ErrandStarted("hospital", ErrandOutAt));
+        projectors.Apply(streamId, new ErrandEnded(firstErrandBackAt));
+        projectors.Apply(
+            streamId,
+            new PunchCorrected(
+                Guid.Empty,
+                "errandout",
+                missingErrandOutAt,
+                "Forgot to record errand out",
+                "admin"));
+
+        var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Equal(AttendanceState.Errand, board.Status);
+        Assert.Equal(missingErrandOutAt, board.ErrandStartedAt);
+        Assert.Null(board.ErrandEndedAt);
+    }
+
+    [Fact]
+    public void Project_missing_errand_back_without_an_errand_does_not_add_a_return_time()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+
+        projectors.Apply(
+            "attendance-00312-2026-12-19",
+            new PunchCorrected(
+                Guid.Empty,
+                "errandback",
+                ErrandBackAt,
+                "Legacy correction without an errand start",
+                "admin"));
+
+        var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Equal(AttendanceState.Out, board.Status);
+        Assert.Null(board.ErrandStartedAt);
+        Assert.Null(board.ErrandEndedAt);
+    }
+
+    [Fact]
+    public void Project_legacy_errand_back_before_errand_out_closes_errand_without_wedging_status()
+    {
+        using var test = new TestDb();
+        var projectors = new Projectors(test.Db);
+        const string streamId = "attendance-00312-2026-12-19";
+        var correctedBackAt = ErrandOutAt.AddMinutes(-1);
+
+        projectors.Apply(streamId, new ClockedIn(ClockInAt, null, null));
+        projectors.Apply(streamId, new ErrandStarted("hospital", ErrandOutAt));
+        projectors.Apply(
+            streamId,
+            new PunchCorrected(
+                Guid.CreateVersion7(),
+                "errandback",
+                correctedBackAt,
+                "Legacy correction",
+                "admin"));
+
+        var board = Assert.Single(test.Db.TodayBoard.AsNoTracking().ToList());
+        Assert.Equal(AttendanceState.In, board.Status);
+        Assert.Equal(ErrandOutAt, board.ErrandStartedAt);
+        Assert.Equal(correctedBackAt, board.ErrandEndedAt);
     }
 
     [Fact]

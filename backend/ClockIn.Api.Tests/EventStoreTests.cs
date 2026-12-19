@@ -47,6 +47,7 @@ public class EventStoreTests
             occurredAt: OccurredAt,
             actor: "kiosk",
             deviceId: "kiosk-01",
+            clockSkewed: false,
             ct: CancellationToken.None);
 
         Assert.Equal(AppendStatus.Stored, stored.Status);
@@ -77,10 +78,10 @@ public class EventStoreTests
         var events = new List<(string Type, string Payload)> { ("ClockedIn", "{}") };
 
         var first = await store.AppendAsync(
-            streamId, 0, events, commandId, OccurredAt, "kiosk", "kiosk-01", CancellationToken.None);
+            streamId, 0, events, commandId, OccurredAt, "kiosk", "kiosk-01", false, CancellationToken.None);
 
         var second = await store.AppendAsync(
-            streamId, 0, events, commandId, OccurredAt, "kiosk", "kiosk-01", CancellationToken.None);
+            streamId, 0, events, commandId, OccurredAt, "kiosk", "kiosk-01", false, CancellationToken.None);
 
         Assert.Equal(AppendStatus.Stored, first.Status);
         Assert.Equal(AppendStatus.Replay, second.Status);
@@ -111,6 +112,7 @@ public class EventStoreTests
             OccurredAt,
             "kiosk",
             "kiosk-01",
+            false,
             CancellationToken.None);
         var replayed = await store.AppendAsync(
             streamId,
@@ -120,6 +122,7 @@ public class EventStoreTests
             OccurredAt,
             "kiosk",
             "kiosk-01",
+            false,
             CancellationToken.None);
 
         Assert.False(stored.IsReplay);
@@ -146,6 +149,7 @@ public class EventStoreTests
             OccurredAt,
             "kiosk",
             "kiosk-01",
+            false,
             CancellationToken.None);
 
         await Assert.ThrowsAsync<ConcurrencyException>(() =>
@@ -157,6 +161,7 @@ public class EventStoreTests
                 OccurredAt,
                 "kiosk",
                 "kiosk-01",
+                false,
                 CancellationToken.None));
 
         Assert.Equal(2, await db.Events.CountAsync());
