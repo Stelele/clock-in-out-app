@@ -113,7 +113,7 @@ token (`packages: read`).
 | `copy-compose` · `copy-verify` | parallel-safe copies of `docker-compose.yml` / `verify-image.sh` | file SHA-256 |
 | `compose-up` | `docker compose pull -q && up -d` with the pinned digest; verify running image + `/health` | image digest + env hash |
 | `vhost-http` | writes HTTP-only vhost **only if** `/etc/letsencrypt/live/<api host>` is absent | api host |
-| `certbot` | `certbot certonly --webroot -w /var/www/html -d <api host>` (idempotent) | api host |
+| `certbot` | `certbot certonly --webroot -w /var/www/certbot -d <api host>` (idempotent) | api host |
 | `vhost-tls` | writes final nginx vhost (`listen 443 ssl http2`, `client_max_body_size 8m`, proxy `127.0.0.1:8082`) + `nginx -t` + reload | rendered vhost hash |
 | `smoke` | `curl -fsS https://<api host>/health` | image digest + env hash |
 
