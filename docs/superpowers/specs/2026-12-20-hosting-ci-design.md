@@ -1,6 +1,6 @@
 # Hosting & CI — Design
 
-Date: 2026-12-20 · Status: draft (awaiting approval) · Scope: Pulumi hosting setup + GitHub CI/CD in `infrastructure/`
+Date: 2026-12-20 · Status: approved 2026-12-21 (issue #2) · Scope: Pulumi hosting setup + GitHub CI/CD in `infrastructure/`
 
 ## Intent
 
