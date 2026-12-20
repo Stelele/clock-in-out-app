@@ -1,0 +1,5 @@
+minimumReleaseAgeExclude:
+  - vue-router@5.7.6
+allowBuilds:
+  esbuild: true
+  vue-demi: true
