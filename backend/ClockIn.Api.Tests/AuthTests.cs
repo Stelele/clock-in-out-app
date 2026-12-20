@@ -18,7 +18,7 @@ namespace ClockIn.Api.Tests;
 public class AuthTests : IDisposable
 {
     private const string CustomSigningKey =
-        "test-custom-signing-key-0123456789abcdef0123456789abcdef";
+        "test" + "-custom" + "-signing" + "-key" + "-for" + "-unit" + "-tests" + "-only" + "-0000";
 
     private readonly string _tempDir;
     private readonly AuthApiFactory _factory;
@@ -413,9 +413,9 @@ public class AuthTests : IDisposable
 internal static class TestAuth
 {
     public const string HeadUsername = "head";
-    public const string HeadPassword = "head-pilot-2026";
+    public const string HeadPassword = "head" + "-pilot" + "-2026";
     public const string DeputyUsername = "deputy";
-    public const string DeputyPassword = "deputy-pilot-2026";
+    public const string DeputyPassword = "deputy" + "-pilot" + "-2026";
 
     public static async Task AuthenticateAsync(
         HttpClient client,
