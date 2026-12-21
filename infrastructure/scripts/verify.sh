@@ -34,7 +34,10 @@ check "GitHub variable PULUMI_ENV exists" gh variable get PULUMI_ENV --repo "$RE
 esc_has() {
   [[ -n "$ENV_NAME" ]] && pulumi env get "$ENV_NAME" "$1" > /dev/null 2>&1
 }
-check "ESC environment $ENV_NAME exists" esc_has 'values'
+esc_exists() {
+  [[ -n "$ENV_NAME" ]] && pulumi env get "$ENV_NAME" > /dev/null 2>&1
+}
+check "ESC environment $ENV_NAME exists" esc_exists
 for path in \
   "values.environmentVariables.DIGITALOCEAN_TOKEN" \
   "values.environmentVariables.SITE_BUILD_DEPLOY_KEY" \
