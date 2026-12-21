@@ -8,6 +8,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Deploy.cs copies these to the droplet from the build output. -->
+    <None Include="..\docker-compose.yml" Link="docker-compose.yml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\remote\verify-image.sh" Link="remote\verify-image.sh" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Pulumi" Version="3.121.0" />
     <PackageReference Include="Pulumi.Command" Version="1.3.0" />
     <PackageReference Include="Pulumi.DigitalOcean" Version="4.86.0" />

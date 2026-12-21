@@ -8,7 +8,7 @@ public sealed partial class ClockInStack : Stack
     [Output("siteUrl")] public Output<string> SiteUrl { get; set; } = null!;
     [Output("siteAppId")] public Output<string> SiteAppId { get; set; } = null!;
 
-    /// <summary>The rendered production <c>.env</c>; Task 4 hands it to the deploy chain.</summary>
+    /// <summary>The rendered production <c>.env</c> handed to the deploy chain.</summary>
     internal Output<string> RenderedEnv { get; }
 
     /// <summary>Each remote deploy step mapped to the step it waits for.</summary>
@@ -41,8 +41,8 @@ public sealed partial class ClockInStack : Stack
         var deputyPassword = Output.CreateSecret(config.Require("deputyPassword"));
 
         // The ephemeral job token is an env var set by deploy.yml (GHCR_USER/GHCR_TOKEN).
-        _ = Setting("GHCR_USER");
-        _ = Output.CreateSecret(Setting("GHCR_TOKEN"));
+        var ghcrUser = Setting("GHCR_USER");
+        var ghcrReadToken = Output.CreateSecret(Setting("GHCR_TOKEN"));
 
         var site = StaticSite.Create(region, siteDomain);
         var host = Output.Create(ApiHost.For(dropletHost, apiDomain));
@@ -70,10 +70,17 @@ public sealed partial class ClockInStack : Stack
             ]);
         });
 
-        // The shared droplet is existing infrastructure; Task 4 fills in the SSH deploy chain.
-        _ = deploySshPrivateKey;
-        _ = dropletUser;
-        DeployChain = new Dictionary<string, string>();
+        // The shared droplet is existing infrastructure; the chain only writes /opt/clock-in and the
+        // clock-in-api vhost.
+        DeployChain = Deploy.Create(new DeployInputs(
+            DropletHost: Output.Create(dropletHost),
+            DropletUser: dropletUser,
+            Host: host,
+            PrivateKey: deploySshPrivateKey,
+            Image: image,
+            GhcrUser: ghcrUser,
+            GhcrReadToken: ghcrReadToken,
+            EnvFile: RenderedEnv));
     }
 
     private static string? Trimmed(string? value) =>
