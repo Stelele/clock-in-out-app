@@ -1,8 +1,8 @@
 <template>
-  <div class="min-h-screen bg-kiosk-bg text-kiosk-ink antialiased">
-    <div class="flex min-h-screen items-start justify-center px-4 py-6 sm:px-6 sm:py-[30px]">
-      <div class="w-full max-w-[880px] rounded-[28px] bg-kiosk-device p-2 shadow-[0_24px_60px_rgba(16,24,40,0.16)] sm:p-3">
-        <div class="relative flex min-h-[520px] flex-col overflow-hidden rounded-[20px] bg-kiosk-surface">
+  <div class="min-h-dvh bg-kiosk-surface text-kiosk-ink antialiased">
+    <div class="flex min-h-dvh justify-center">
+      <div class="w-full">
+        <div class="relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kiosk-surface">
           <header class="flex items-center gap-[14px] border-b border-kiosk-line px-[22px] py-4">
             <div class="flex items-center gap-[9px] text-sm font-bold">
               <span class="h-[9px] w-[9px] rounded-full bg-kiosk-brand" />
