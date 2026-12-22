@@ -7,8 +7,16 @@ repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 laptop=${LAPTOP_HOST:-laptop}
 remote_dir=${REMOTE_DIR:-clock-in-out-app}
 public_url=${PUBLIC_URL:-https://clock.giftmugweni.com}
-compose="infrastructure/local/docker-compose.yml"
+compose_file="infrastructure/local/docker-compose.yml"
 env_file="$remote_dir/infrastructure/local/.env"
+
+# Fedora ships compose as the standalone docker-compose binary; Docker's own
+# installs use the `docker compose` plugin.
+if ssh "$laptop" 'docker compose version >/dev/null 2>&1'; then
+  compose_cmd="docker compose"
+else
+  compose_cmd="docker-compose"
+fi
 
 ssh "$laptop" "mkdir -p ~/$remote_dir"
 
@@ -44,7 +52,7 @@ if ssh "$laptop" "grep -q '^TUNNEL_TOKEN=$' ~/$env_file"; then
   exit 1
 fi
 
-ssh "$laptop" "cd ~/$remote_dir && docker compose -f $compose up -d --build"
+ssh "$laptop" "cd ~/$remote_dir && $compose_cmd -f $compose_file up -d --build"
 
 for _ in $(seq 1 30); do
   if curl -fsS "$public_url/health" >/dev/null 2>&1; then
@@ -55,5 +63,5 @@ for _ in $(seq 1 30); do
 done
 
 echo "containers are up but $public_url/health did not answer; check:" >&2
-echo "  ssh $laptop 'cd ~/$remote_dir && docker compose -f $compose logs'" >&2
+echo "  ssh $laptop 'cd ~/$remote_dir && $compose_cmd -f $compose_file logs'" >&2
 exit 1
