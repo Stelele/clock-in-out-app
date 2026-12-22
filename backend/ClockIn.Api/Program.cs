@@ -14,6 +14,7 @@ builder.Services.AddScoped<Projectors>();
 builder.Services.AddScoped<PunchCommandHandler>();
 builder.Services.AddScoped<CorrectionCommandHandler>();
 builder.Services.AddScoped<StaffImportHandler>();
+builder.Services.AddScoped<StaffCommandHandler>();
 builder.Services.AddScoped<ReadQueryHandler>();
 builder.Services.AddOpenApi();
 // Pilot-only: permissive CORS so the local kiosk/admin frontend can call the API.
@@ -49,6 +50,7 @@ app.MapAuthEndpoints();
 app.MapPunchEndpoints();
 app.MapCorrectionEndpoints();
 app.MapImportEndpoints();
+app.MapStaffEndpoints();
 app.MapReadEndpoints();
 
 app.Run();
