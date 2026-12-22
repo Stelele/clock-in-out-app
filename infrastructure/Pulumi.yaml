@@ -1,0 +1,4 @@
+name: clock-in-out-app
+runtime: dotnet
+main: Infra/
+description: Clock-in/out API on the shared droplet and App Platform static site

@@ -1,0 +1,186 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full sha of an earlier green main commit to roll back to (empty = main's HEAD)
+        required: false
+        default: ''
+
+# One production deploy at a time; never cancel one halfway through a pulumi up.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: changes
+    # workflow_run repeats the ci gate, for pushes only: a PR's ci run must never deploy.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Full history: a rollback sha must be checked as an ancestor of main.
+          fetch-depth: 0
+
+      - name: Resolve the commit to deploy
+        id: sha
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          sha="${HEAD_SHA}"
+          if [[ -n "${INPUT_SHA}" ]]; then
+            if [[ ! "${INPUT_SHA}" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "${INPUT_SHA}" HEAD; then
+              echo "refusing to deploy: ${INPUT_SHA} is not a full sha on main" >&2
+              exit 1
+            fi
+            sha="${INPUT_SHA}"
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify ci is green on this commit (manual deploys only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "refusing to deploy: dispatch from main only (got ${GITHUB_REF})" >&2
+            exit 1
+          fi
+          lookup() {
+            gh run list --workflow=ci --branch=main --event=push --commit="$SHA" --json headSha,conclusion --limit=1 |
+              jq -r ".[0].$1 // \"\""
+          }
+          # A dispatch seconds after the push may not see the run yet: wait for it to appear.
+          for attempt in $(seq 1 12); do
+            [[ -n "$(lookup headSha)" ]] && break
+            sleep 5
+          done
+          status="$(lookup conclusion)"
+          if [[ "${status}" != "success" ]]; then
+            echo "refusing to deploy: ci has not passed on ${SHA:0:7} (status: ${status:-none})" >&2
+            exit 1
+          fi
+          echo "ci is green on ${SHA:0:7}"
+
+  backend:
+    name: backend
+    needs: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 30
+    env:
+      SHA: ${{ needs.changes.outputs.sha }}
+      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      PULUMI_STACK: ${{ vars.PULUMI_STACK }}
+      # The droplet pulls the image with this job's token (packages: read).
+      GHCR_USER: stelele
+      GHCR_TOKEN: ${{ github.token }}
+    steps:
+      # The Pulumi program comes from the newest validated commit so a rollback swaps the image
+      # without deleting resources added since; only the image comes from the target sha.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Resolve the image digest for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="$(bash infrastructure/scripts/resolve-image.sh "$SHA")"
+          if [[ -z "${image}" ]]; then
+            echo "no published image for ${SHA:0:7} (did ci's publish job run?)" >&2
+            exit 1
+          fi
+          echo "CLOCKIN_IMAGE=${image}" >> "$GITHUB_ENV"
+
+      - name: pulumi up
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          command: up
+          stack-name: ${{ vars.PULUMI_STACK }}
+          work-dir: infrastructure
+          comment-on-summary: true
+          suppress-outputs: true
+
+  frontend:
+    name: frontend
+    needs: [changes, backend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    env:
+      SHA: ${{ needs.changes.outputs.sha }}
+      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      PULUMI_STACK: ${{ vars.PULUMI_STACK }}
+      PULUMI_ENV: ${{ vars.PULUMI_ENV }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.26.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - uses: pulumi/setup-pulumi@b374ceb6168550de27c6eba92e01c1a774040e11 # v2.0.0
+
+      - name: Build and publish the site
+        run: |
+          pulumi env run "$PULUMI_ENV" -- bash -c '
+            set -euo pipefail
+            API_BASE_URL="$(pulumi stack output apiBaseUrl --stack "$PULUMI_STACK" --cwd infrastructure)"
+            export API_BASE_URL
+            key="$RUNNER_TEMP/site-build-key"
+            (umask 077 && printf "%s\n" "$SITE_BUILD_DEPLOY_KEY" > "$key")
+            # Pinned GitHub host key (api.github.com/meta), not trusted on first use.
+            echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+            export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+            export SITE_REPO="git@github.com:Stelele/clock-in-out-site-build.git"
+            export WORK_DIR="$RUNNER_TEMP"
+            bash infrastructure/scripts/publish-site.sh
+          '
+
+      - name: Release the site on App Platform
+        run: |
+          pulumi env run "$PULUMI_ENV" -- bash -c '
+            set -euo pipefail
+            APP_ID="$(pulumi stack output siteAppId --stack "$PULUMI_STACK" --cwd infrastructure)"
+            export APP_ID
+            bash infrastructure/scripts/release-site.sh
+          '

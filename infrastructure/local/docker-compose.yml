@@ -1,0 +1,51 @@
+# The clock-in pilot on the home laptop, exposed through a Cloudflare tunnel.
+# deploy-laptop.sh copies this (and the repo) to the laptop and runs it there.
+name: clock-in
+services:
+  api:
+    build: ../../backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Data Source=/app/data/clockin.db
+      Storage__UploadsDirectory: /app/data/uploads
+      Auth__Issuer: ClockIn.Api
+      Auth__Audience: ClockIn.Api
+      Auth__TokenLifetimeHours: "12"
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY}
+      Auth__Admins__0__Username: head
+      Auth__Admins__0__Password: ${HEAD_PASSWORD:?set HEAD_PASSWORD}
+      Auth__Admins__1__Username: deputy
+      Auth__Admins__1__Password: ${DEPUTY_PASSWORD:?set DEPUTY_PASSWORD}
+    volumes:
+      - clock-in-data:/app/data
+    healthcheck:
+      # The runtime image has no wget/curl: bash /dev/tcp proves Kestrel is listening.
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/8080'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  site:
+    build:
+      context: ../../frontend
+      args:
+        NUXT_PUBLIC_API_BASE_URL: ${SITE_ORIGIN:-https://clock.giftmugweni.com}
+    restart: unless-stopped
+    depends_on:
+      - api
+    # LAN access for testing without the tunnel; the tunnel reaches site:80 directly.
+    ports:
+      - "8083:80"
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN:?set TUNNEL_TOKEN}
+    depends_on:
+      - site
+
+volumes:
+  clock-in-data:
+    name: clock-in-data

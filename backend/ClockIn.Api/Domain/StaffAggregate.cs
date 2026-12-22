@@ -61,6 +61,39 @@ public sealed class StaffAggregate
         return evt;
     }
 
+    public StaffUpdated UpdateStaff(string name, string position)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(position);
+
+        if (!IsRegistered)
+        {
+            throw new InvalidOperationException("Cannot update staff before registration.");
+        }
+
+        var evt = new StaffUpdated(name, position);
+        Apply(evt);
+        return evt;
+    }
+
+    public StaffReactivated ReactivateStaff()
+    {
+        if (!IsRegistered)
+        {
+            throw new InvalidOperationException("Cannot reactivate staff before registration.");
+        }
+
+        if (IsActive)
+        {
+            throw new InvalidOperationException(
+                $"Staff with EC number '{EcNumber}' is already active.");
+        }
+
+        var evt = new StaffReactivated();
+        Apply(evt);
+        return evt;
+    }
+
     private void Apply(object evt)
     {
         ArgumentNullException.ThrowIfNull(evt);
@@ -93,6 +126,33 @@ public sealed class StaffAggregate
                 }
 
                 IsActive = false;
+                break;
+
+            case StaffUpdated updated:
+                if (!IsRegistered)
+                {
+                    throw new InvalidOperationException(
+                        "Cannot apply StaffUpdated before StaffRegistered.");
+                }
+
+                Name = updated.Name;
+                Position = updated.Position;
+                break;
+
+            case StaffReactivated:
+                if (!IsRegistered)
+                {
+                    throw new InvalidOperationException(
+                        "Cannot apply StaffReactivated before StaffRegistered.");
+                }
+
+                if (IsActive)
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot apply StaffReactivated; staff with EC number '{EcNumber}' is already active.");
+                }
+
+                IsActive = true;
                 break;
 
             default:

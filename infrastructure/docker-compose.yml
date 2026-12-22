@@ -1,0 +1,26 @@
+# The clock-in API on the shared droplet. Deploy.cs copies this to /opt/clock-in and runs it
+# with CLOCKIN_IMAGE set to the digest CI published.
+services:
+  api:
+    image: ${CLOCKIN_IMAGE:?set CLOCKIN_IMAGE}
+    restart: unless-stopped
+    env_file: .env
+    # Loopback only: nginx on the same box is the only client.
+    ports:
+      - "127.0.0.1:8082:8080"
+    # Shared 1 GB droplet: cap the footprint so the .NET GC sizes its heap to the cgroup.
+    mem_limit: 256m
+    mem_reservation: 128m
+    healthcheck:
+      # The runtime image has no wget/curl: bash /dev/tcp proves Kestrel is listening.
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/8080'"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    volumes:
+      - clock-in-data:/app/data
+
+volumes:
+  clock-in-data:
+    name: clock-in-data

@@ -1,0 +1,66 @@
+name: infra-preview
+
+# `pulumi preview` against the prod stack on every PR that touches the infra, posted as one PR
+# comment that each push edits. `pulumi up` stays in deploy.yml, after the merge to main.
+on:
+  pull_request:
+    paths:
+      - infrastructure/**
+      - .github/workflows/infra-preview.yml
+      - .github/workflows/deploy.yml
+
+concurrency:
+  group: infra-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  preview:
+    name: preview
+    # Skipped until bootstrap.sh has created the stack, and for fork PRs (they get no secrets).
+    if: ${{ vars.PULUMI_STACK != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: write
+    timeout-minutes: 20
+    env:
+      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      PULUMI_STACK: ${{ vars.PULUMI_STACK }}
+      # The droplet pulls the image with this job's token (packages: read).
+      GHCR_USER: stelele
+      GHCR_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A PR commit has no image (ci publishes on main only), so preview with the image of the
+      # base commit: the diff then shows only what the PR's infra changes do. Before the first
+      # publish there is none, and a placeholder digest stands in.
+      - name: Resolve the base commit's image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          image="$(bash infrastructure/scripts/resolve-image.sh "$BASE_SHA")"
+          if [[ -z "${image}" ]]; then
+            echo "::notice::no image for base ${BASE_SHA:0:7}; previewing with a placeholder digest"
+            image="ghcr.io/stelele/clock-in-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          fi
+          echo "CLOCKIN_IMAGE=${image}" >> "$GITHUB_ENV"
+
+      - name: pulumi preview
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          command: preview
+          stack-name: ${{ vars.PULUMI_STACK }}
+          work-dir: infrastructure
+          comment-on-pr: true
+          comment-on-summary: true
+          suppress-outputs: true

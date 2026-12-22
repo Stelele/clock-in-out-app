@@ -1,0 +1,7 @@
+# Non-secret config only. Secrets come from the ESC environment; bootstrap.sh seeds it.
+environment:
+  - clock-in-out-app/prod
+config:
+  clock-in-out-app:dropletHost: 165.232.33.196
+  clock-in-out-app:dropletUser: root
+  clock-in-out-app:region: lon

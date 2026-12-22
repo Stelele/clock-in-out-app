@@ -4,6 +4,10 @@ public sealed record StaffRegistered(string EcNumber, string Name, string Positi
 
 public sealed record StaffDeactivated;
 
+public sealed record StaffUpdated(string Name, string Position);
+
+public sealed record StaffReactivated;
+
 public sealed record ClockedIn(DateTimeOffset OccurredAt, string? PhotoKey, string? DeviceId);
 
 public sealed record ErrandStarted(string ReasonCode, DateTimeOffset OccurredAt);
