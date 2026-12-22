@@ -36,7 +36,7 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth-store'
 
-type AdminSection = 'dashboard' | 'sheet' | 'import'
+type AdminSection = 'dashboard' | 'sheet' | 'staff'
 
 interface NavItem {
   key: AdminSection
@@ -53,7 +53,7 @@ const props = defineProps<Props>()
 const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', path: '/dashboard' },
   { key: 'sheet', label: 'Daily sheet', path: '/sheet' },
-  { key: 'import', label: 'Staff import', path: '/import' },
+  { key: 'staff', label: 'Staff', path: '/staff' },
 ]
 
 const auth = useAuthStore()

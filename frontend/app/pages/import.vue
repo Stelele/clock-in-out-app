@@ -1,14 +1,41 @@
 <template>
   <div class="min-h-screen bg-kiosk-bg px-4 py-6 text-kiosk-ink antialiased sm:px-6 sm:py-[30px]">
     <div class="mx-auto w-full max-w-[1160px]">
-      <AdminHeader active="import" />
+      <AdminHeader active="staff" />
 
-      <div class="mb-[18px]">
-        <h1 class="text-[22px] font-bold tracking-[-0.02em]">
-          Import staff
-        </h1>
-        <div class="mt-1 text-sm text-kiosk-muted">
-          Upload your EC register as Excel (.xlsx) or CSV.
+      <div class="mb-[18px] flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <UButton
+            label="← Back to staff"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="-ml-2 mb-1 cursor-pointer rounded-lg"
+            @click="goToStaff"
+          />
+          <h1 class="text-[22px] font-bold tracking-[-0.02em]">
+            Import staff
+          </h1>
+          <div class="mt-1 text-sm text-kiosk-muted">
+            Upload your EC register as Excel (.xlsx) or CSV.
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            label="Download template"
+            color="neutral"
+            variant="outline"
+            class="cursor-pointer rounded-lg"
+            @click="downloadTemplate"
+          />
+          <UButton
+            label="Download all staff"
+            color="neutral"
+            variant="outline"
+            :loading="exporting"
+            class="cursor-pointer rounded-lg"
+            @click="downloadAllStaff"
+          />
         </div>
       </div>
 
@@ -147,6 +174,7 @@ import { computed, ref, watch } from 'vue'
 import type { components } from '@/lib/types'
 import AdminHeader from '@/components/admin/AdminHeader.vue'
 import { getApiClient } from '@/lib/api'
+import { downloadCsv, staffExportRows, staffTemplateRows } from '@/lib/csv'
 import { toImportStatusBadge } from '@/lib/import-status'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -213,6 +241,7 @@ const selectedFile = ref<File | null>(null)
 const previewRows = ref<StaffImportRow[]>([])
 const parsing = ref(false)
 const confirming = ref(false)
+const exporting = ref(false)
 const errorMessage = ref<string | null>(null)
 const confirmResult = ref<ConfirmImportResponse | null>(null)
 
@@ -251,6 +280,36 @@ const canConfirm = computed<boolean>(() =>
 const redirectToLogin = async (): Promise<void> => {
   auth.logout()
   await navigateTo({ path: '/login', query: { redirect: '/import' } })
+}
+
+const goToStaff = async (): Promise<void> => {
+  await navigateTo('/staff')
+}
+
+const downloadTemplate = (): void => {
+  downloadCsv('staff-import-template.csv', staffTemplateRows())
+}
+
+const downloadAllStaff = async (): Promise<void> => {
+  exporting.value = true
+  errorMessage.value = null
+  try {
+    const { data, error, response } = await getApiClient().GET('/api/staff')
+    if (response.status === 401) {
+      await redirectToLogin()
+      return
+    }
+    if (error !== undefined || data === undefined) {
+      errorMessage.value = "Couldn't download the staff list."
+      return
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    downloadCsv(`staff-${today}.csv`, staffExportRows(data))
+  } catch {
+    errorMessage.value = UNREACHABLE_MESSAGE
+  } finally {
+    exporting.value = false
+  }
 }
 
 const parseFile = async (file: File): Promise<void> => {
