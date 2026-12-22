@@ -35,6 +35,14 @@ public sealed class Projectors(AppDbContext db)
                 ApplyStaffDeactivated(ParseStaffStreamId(streamId).EcNumber);
                 break;
 
+            case StaffUpdated updated:
+                ApplyStaffUpdated(ParseStaffStreamId(streamId).EcNumber, updated);
+                break;
+
+            case StaffReactivated:
+                ApplyStaffReactivated(ParseStaffStreamId(streamId).EcNumber);
+                break;
+
             case ClockedIn clockedIn:
             {
                 var attendance = ParseAttendanceStreamId(streamId);
@@ -110,6 +118,23 @@ public sealed class Projectors(AppDbContext db)
             ?? throw new InvalidOperationException(
                 $"Cannot deactivate unknown staff with EC number '{ecNumber}'.");
         staff.IsActive = false;
+    }
+
+    private void ApplyStaffUpdated(string ecNumber, StaffUpdated updated)
+    {
+        var staff = db.StaffList.Find(ecNumber)
+            ?? throw new InvalidOperationException(
+                $"Cannot update unknown staff with EC number '{ecNumber}'.");
+        staff.Name = updated.Name;
+        staff.Position = updated.Position;
+    }
+
+    private void ApplyStaffReactivated(string ecNumber)
+    {
+        var staff = db.StaffList.Find(ecNumber)
+            ?? throw new InvalidOperationException(
+                $"Cannot reactivate unknown staff with EC number '{ecNumber}'.");
+        staff.IsActive = true;
     }
 
     private void ApplyClockedIn(string ecNumber, DateOnly date, ClockedIn clockedIn)

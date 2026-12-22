@@ -13,6 +13,8 @@ public static class EventSerializer
     {
         [typeof(StaffRegistered)] = nameof(StaffRegistered),
         [typeof(StaffDeactivated)] = nameof(StaffDeactivated),
+        [typeof(StaffUpdated)] = nameof(StaffUpdated),
+        [typeof(StaffReactivated)] = nameof(StaffReactivated),
         [typeof(ClockedIn)] = nameof(ClockedIn),
         [typeof(ErrandStarted)] = nameof(ErrandStarted),
         [typeof(ErrandEnded)] = nameof(ErrandEnded),
